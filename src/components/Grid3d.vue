@@ -16,7 +16,7 @@ import {
   Color,
   PerspectiveCamera,
   WebGLRenderer,
-  PCFSoftShadowMap,
+  PCFShadowMap,
   DirectionalLight,
   AmbientLight,
   PlaneGeometry,
@@ -417,7 +417,7 @@ const init3DScene = () => {
   renderer.setSize(container.value!.clientWidth, container.value!.clientHeight);
   renderer.setPixelRatio(window.devicePixelRatio);
   renderer.shadowMap.enabled = props.config.useShadow;
-  renderer.shadowMap.type = PCFSoftShadowMap;
+  renderer.shadowMap.type = PCFShadowMap;
 
   controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true;
