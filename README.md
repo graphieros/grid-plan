@@ -28,18 +28,31 @@ grid-plan ships with:
 pnpm add grid-plan
 ```
 
-Three.js is an optional peer dependency, required only when displaying the 3D layout.
-For 2D-only usage, install `grid-plan` and set `showGrid3d` to `false`:
+Three.js is an optional peer dependency, needed only for the 3D layout. The
+`grid-plan` entry never imports it, so 2D-only apps build and run without
+installing `three`. The 3D layout is disabled by default.
 
-```html
-<GridPlan :config="{ showGrid3d: false }" />
-```
-
-The 3D layout is disabled by default. To use it, install Three.js:
+To use the 3D layout, install Three.js and pass the renderer from the
+`grid-plan/3d` entry:
 
 ```bash
 pnpm add grid-plan three
 ```
+
+```vue
+<script setup>
+import { GridPlan } from "grid-plan";
+import { Grid3d } from "grid-plan/3d";
+</script>
+
+<template>
+  <GridPlan :renderer3d="Grid3d" :config="{ showGrid3d: true }" />
+</template>
+```
+
+The renderer loads three.js lazily, in its own chunk, when the 3D layout is first
+displayed. If `showGrid3d` is enabled without `renderer3d`, only the 2D layout is
+shown and a warning is logged.
 
 You can declare the component globally in your main.js:
 
@@ -191,6 +204,7 @@ the controller also guards these actions.
 | placedItems    | GridPlanItem[]     | NO (defaults to empty)              | Components already placed on the blueprint                  |
 | readonly       | boolean            | NO (default: false)                 | Blueprint will be readonly if true                          |
 | config         | GridPlanConfig     | NO (default config will be applied) | Configuration object to customize looks                     |
+| renderer3d     | GridPlanRenderer3d | Only for the 3D layout              | `Grid3d` from `grid-plan/3d`; requires the `three` peer     |
 
 ## Example
 
@@ -686,6 +700,7 @@ To display only the 3D blueprint, install the optional `three` peer dependency a
 
 ```html
 <GridPlan
+  :renderer3d="Grid3d"
   :placed-items="placedItems"
   :available-types="availableTypes"
   :config="{ showGrid2d: false, showGrid3d: true }"

@@ -8,6 +8,8 @@ import {
   formatCoordinate,
   parseCoordinate,
 } from "grid-plan";
+import { Grid3d } from "grid-plan/3d";
+import type { GridPlanProps, GridPlanRenderer3d } from "grid-plan";
 import type {
   GridPlanConfig,
   GridPlanTheme,
@@ -133,3 +135,13 @@ const inventoryProps: InstanceType<typeof GridPlanInventory>["$props"] = {
 };
 // @ts-expect-error standalone controls require a controller
 const badMenuProps: InstanceType<typeof GridPlanMenu>["$props"] = {};
+
+const renderer3d: GridPlanRenderer3d = Grid3d;
+const withRenderer: GridPlanProps = {
+  renderer3d,
+  config: { showGrid3d: true },
+};
+void withRenderer;
+// @ts-expect-error Only the grid-plan/3d renderer is accepted.
+const notRenderer: GridPlanProps = { renderer3d: {} };
+void notRenderer;

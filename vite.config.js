@@ -6,10 +6,12 @@ export default defineConfig({
   plugins: [vue()],
   build: {
     lib: {
-      entry: fileURLToPath(new URL("./src/index.ts", import.meta.url)),
-      name: "GridPlan",
+      entry: {
+        "grid-plan": fileURLToPath(new URL("./src/index.ts", import.meta.url)),
+        "3d": fileURLToPath(new URL("./src/3d.ts", import.meta.url)),
+      },
       formats: ["es"],
-      fileName: () => "grid-plan.js",
+      fileName: (_format, entryName) => `${entryName}.js`,
     },
     rolldownOptions: {
       external: ["vue", /^three(\/.+)?$/],

@@ -1,4 +1,4 @@
-import type { MaybeRefOrGetter, VNodeChild } from "vue";
+import type { Component, MaybeRefOrGetter, VNodeChild } from "vue";
 import type { GridPlanConfig, GridPlanResolvedConfig } from "./config";
 export type {
   GridPlanConfig,
@@ -80,8 +80,18 @@ export interface GridPlanControlProps {
   title?: string;
   accordion?: boolean;
 }
+declare const renderer3dBrand: unique symbol;
+/** The 3D renderer exported by `grid-plan/3d`. */
+export type GridPlanRenderer3d = Component & {
+  readonly [renderer3dBrand]: true;
+};
 export interface GridPlanProps {
   plan?: GridPlanController;
+  /**
+   * Required to display the 3D layout (`showGrid3d`). Import it from
+   * `grid-plan/3d`, which needs the optional `three` peer dependency.
+   */
+  renderer3d?: GridPlanRenderer3d;
   placedItems?: GridPlanItem[];
   availableTypes?: GridPlanItemType[];
   config?: GridPlanConfig;

@@ -1,6 +1,7 @@
 import { describe, test, expect, vi } from "vitest";
 import { mount, flushPromises } from "@vue/test-utils";
 import GridPlan from "../GridPlan.vue";
+import { Grid3d } from "../../3d";
 
 const { load3d } = vi.hoisted(() => ({ load3d: vi.fn() }));
 
@@ -20,6 +21,7 @@ describe("optional 3D layout", () => {
           { typeId: 1, description: "Server", color: "#cccccc" },
         ],
         config: { showGrid3d: false },
+        renderer3d: Grid3d,
       },
       global: { stubs: { Grid: true } },
     });
@@ -58,6 +60,31 @@ describe("optional 3D layout", () => {
     expect(wrapper.find(".test-grid-3d").exists()).toBe(false);
     wrapper.unmount();
   });
+});
+
+test("GridPlan does not reference the 3D renderer or three.js", async () => {
+  const { readFileSync } = await import("node:fs");
+  for (const file of ["../GridPlan.vue", "../../index.ts"]) {
+    const source = readFileSync(new URL(file, import.meta.url), "utf8");
+    expect(source).not.toMatch(/Grid3d\.vue|from ["']three|["']\.\/3d["']/);
+  }
+});
+
+test("warns and skips 3D when no renderer3d is provided", async () => {
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  const wrapper = mount(GridPlan, {
+    props: { config: { showGrid3d: true } },
+    global: { stubs: { Grid: true } },
+  });
+  await flushPromises();
+  expect(wrapper.find(".test-grid-3d").exists()).toBe(false);
+  expect(wrapper.find("grid-stub").exists()).toBe(true);
+  expect(warn).toHaveBeenCalledOnce();
+  expect(warn.mock.calls[0][0]).toContain("grid-plan/3d");
+  await wrapper.setProps({ config: { showGrid3d: true, gridWidth: 12 } });
+  expect(warn).toHaveBeenCalledOnce();
+  warn.mockRestore();
+  wrapper.unmount();
 });
 
 test("config and type updates preserve live items and selection", async () => {

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, watch } from "vue";
+import { computed, watch } from "vue";
 import Grid from "./Grid.vue";
 import GridPlanMenu from "./GridPlanMenu.vue";
 import GridPlanInventory from "./GridPlanInventory.vue";
@@ -29,7 +29,20 @@ const layoutScope = computed(() => ({
   getFocusState: plan.value.getFocusState,
   displayCoordinates: plan.value.displayCoordinates,
 }));
-const Grid3d = defineAsyncComponent(() => import("./Grid3d.vue"));
+// The 3D renderer comes from the separate `grid-plan/3d` entry. Never import
+// it here: any reference would make bundlers resolve the optional `three`.
+let warned3d = false;
+watch(
+  () => plan.value.config.showGrid3d && !props.renderer3d,
+  (missing) => {
+    if (!missing || warned3d) return;
+    warned3d = true;
+    console.warn(
+      '[grid-plan] showGrid3d is enabled but no renderer3d was provided. Install "three", then pass `import { Grid3d } from "grid-plan/3d"` as the renderer3d prop.',
+    );
+  },
+  { immediate: true },
+);
 watch(
   plan,
   (current, _, cleanup) => {
@@ -84,8 +97,12 @@ defineExpose({
       :key="view"
     >
       <component
-        :is="view === '3d' ? Grid3d : Grid"
-        v-if="view === '3d' ? plan.config.showGrid3d : plan.config.showGrid2d"
+        :is="view === '3d' ? renderer3d : Grid"
+        v-if="
+          view === '3d'
+            ? plan.config.showGrid3d && renderer3d
+            : plan.config.showGrid2d
+        "
         :items="plan.items"
         :active-entity="plan.activeEntity"
         :hinted-item="plan.hintedItem"

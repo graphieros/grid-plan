@@ -12,6 +12,7 @@ import {
   GridPlanInventory,
   useGridPlan,
 } from "grid-plan";
+import { Grid3d } from "grid-plan/3d";
 import PreviewToolbar from "./PreviewToolbar.vue";
 import TypePalette from "./TypePalette.vue";
 import { libraryIcons } from "../data/items";
@@ -131,6 +132,7 @@ defineExpose({
     <div class="blueprint">
       <GridPlan
         :plan="plan"
+        :renderer3d="Grid3d"
         @change="emit('change', $event)"
         @created="emit('created', $event)"
         @delete="emit('delete', $event)"
