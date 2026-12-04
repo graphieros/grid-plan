@@ -431,6 +431,32 @@ the existing range label, for example `B-3, C-4`. The `before` and `after` slots
 receive a `displayCoordinates(item)` function returning the same structure.
 Display values react to axis configuration changes without modifying items.
 
+### Reversed numbering
+
+Some grids are numbered from the other end, such as server racks, where U1 is the
+bottom slot. `reverseOrdinates: true` numbers rows from the bottom and
+`reverseAbscissa: true` numbers columns from the right. Both can be combined and
+work with numeric and alphabetic labels.
+
+```js
+const config = {
+  gridHeight: 42,
+  ordinatesType: "numeric",
+  reverseOrdinates: true, // bottom row is 1, top row is 42
+};
+```
+
+Like the axis types, these options only change labels: the 2D axes, the
+crosshair label, the coordinates under the selected item, `displayCoordinates`
+and the 3D labels. Item `x` and `y` keep counting from the top-left corner, so
+toggling them never moves an item. With the config above, an item at
+`{ x: 0, y: 0, w: 1, h: 2 }` (the top two rows) is labelled `A-42, A-41`, and its
+`y` is still `0` in events and in `plan.items`.
+
+The `formatCoordinate` and `parseCoordinate` helpers ignore these options. To
+store a reversed label, convert the position first:
+`formatCoordinate(gridHeight - 1 - item.y, "numeric")`.
+
 For backend formats, use the optional exported conversion helpers explicitly:
 
 ```js
@@ -467,6 +493,7 @@ All properties are optional. Defaults below use the `dark` theme; `theme: "light
 | ---------------------------- | -------------------------------- | --------------------- | ------------------------------------------------------------------------------- |
 | theme                        | "dark" OR "light"                | "dark"                | Color theme; explicit configuration overrides its palette                       |
 | abscissaType                 | "alphabetic" OR "numeric"        | "alphabetic"          | Display abscissa coordinates as letters or numbers                              |
+| reverseAbscissa              | boolean                          | false                 | Number columns from the right (labels only)                                     |
 | coordinatesBackground        | string                           | "#2A2A2A"             | Background color of the coordinates cells                                       |
 | coordinatesColor             | string                           | "#8A8A8A"             | Text color of the coordinates cells                                             |
 | crosshairBackground          | string                           | "#4A4A4A"             | Background color of the crosshair                                               |
@@ -488,6 +515,7 @@ All properties are optional. Defaults below use the `dark` theme; `theme: "light
 | showIcons                    | boolean                          | true                  | Show item icons in 2D and 3D, including the componentIcon slot                  |
 | nonSelectedOpacity           | number                           | 0.3                   | The opacity of non selected components when a component is selected             |
 | ordinatesType                | "alphabetic" OR "numeric"        | "numeric"             | Display ordinate coordinates as letters or numbers                              |
+| reverseOrdinates             | boolean                          | false                 | Number rows from the bottom, e.g. rack units (labels only)                      |
 | showCrosshair                | boolean                          | true                  | Show crosshair when hovering available cells                                    |
 | showGrid3d                   | boolean                          | false                 | Show the 3d blueprint                                                           |
 | showGrid2d                   | boolean                          | true                  | Show the 2d blueprint                                                           |

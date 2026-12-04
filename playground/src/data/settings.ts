@@ -35,7 +35,9 @@ export const groups: SettingsGroup[] = [
     hint: "Labels, typography, and coordinate styles.",
     keys: [
       "abscissaType",
+      "reverseAbscissa",
       "ordinatesType",
+      "reverseOrdinates",
       "fontFamily",
       "itemNameFontSizeRatio",
       "itemCoordinatesFontSizeRatio",

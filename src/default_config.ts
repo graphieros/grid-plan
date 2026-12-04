@@ -1,6 +1,7 @@
 const defaults = {
   theme: "dark" as const,
   abscissaType: "alphabetic" as const,
+  reverseAbscissa: false,
   coordinatesBackground: "#2A2A2A",
   coordinatesColor: "#8A8A8A",
   crosshairBackground: "#4A4A4A",
@@ -22,6 +23,7 @@ const defaults = {
   showIcons: true,
   nonSelectedOpacity: 0.3,
   ordinatesType: "numeric" as const,
+  reverseOrdinates: false,
   showCrosshair: true,
   showGrid3d: false,
   showGrid2d: true,
