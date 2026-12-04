@@ -1,7 +1,14 @@
-import { describe, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { mount } from "@vue/test-utils";
 import GridPlan from "../GridPlan.vue";
 import defaults from "../../default_config";
+import { mockSvgLayout } from "./svg-layout";
+
+let restoreLayout;
+beforeEach(() => {
+  restoreLayout = mockSvgLayout();
+});
+afterEach(() => restoreLayout());
 
 // Browser selection releases the pointer before dispatching click. A plain
 // mouseup must not emit change and cause GridPlan to replace the clicked SVG.

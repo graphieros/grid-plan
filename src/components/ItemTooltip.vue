@@ -17,12 +17,15 @@ import type {
 import type { TooltipAnchor, TooltipLayout } from "../lib/tooltip-position";
 import type { CSSProperties, VNodeChild } from "vue";
 import { positionTooltip } from "../lib/tooltip-position";
+import { containerScale } from "../lib/container-scale";
 const props = withDefaults(
   defineProps<{
     item: GridPlanPlacedItem;
     config?: GridPlanConfig;
     container?: HTMLElement | null;
     getAnchor: () => TooltipAnchor | null;
+    /** Client rects the tooltip must not cover, such as the delete button. */
+    getObstacles?: () => TooltipAnchor[];
     isSelected?: boolean;
     coordinates?: string;
     view?: "2d" | "3d";
@@ -43,6 +46,9 @@ const props = withDefaults(
 );
 defineSlots<{ default?: (scope: GridPlanTooltipSlotProps) => VNodeChild }>();
 
+// Default distance between the tooltip and its item, in pixels.
+const GAP = 10;
+const PADDING = 8;
 const element = ref<HTMLDivElement | null>(null);
 const layout = ref<TooltipLayout | null>(null);
 let frame: number, observer: ResizeObserver;
@@ -124,12 +130,22 @@ function update() {
     layout.value = null;
     return;
   }
-  const localAnchor = {
-    left: anchor.left - bounds.left,
-    right: anchor.right - bounds.left,
-    top: anchor.top - bounds.top,
-    bottom: anchor.bottom - bounds.top,
-  };
+  // Anchors are client rects; the tooltip is laid out in the container's own
+  // pixels, which differ while an ancestor is scaled with a CSS transform.
+  const k = containerScale(props.container, bounds);
+  if (!k.x || !k.y) {
+    layout.value = null;
+    return;
+  }
+  const area = { width: bounds.width / k.x, height: bounds.height / k.y };
+  const toLocal = (rect: TooltipAnchor) => ({
+    left: (rect.left - bounds.left) / k.x,
+    right: (rect.right - bounds.left) / k.x,
+    top: (rect.top - bounds.top) / k.y,
+    bottom: (rect.bottom - bounds.top) / k.y,
+  });
+  const localAnchor = toLocal(anchor);
+  const obstacles = (props.getObstacles?.() ?? []).map(toLocal);
   // Measure the configured CSS dimensions without a previous side's limits.
   // Measure again after constraining them: wrapped custom content can be taller.
   const node = element.value;
@@ -152,16 +168,27 @@ function update() {
       top: "0px",
     });
     const natural = { width: node.offsetWidth, height: node.offsetHeight };
-    next = positionTooltip(localAnchor, bounds, natural, props.preferred);
+    next = positionTooltip(
+      localAnchor,
+      area,
+      natural,
+      props.preferred,
+      GAP,
+      PADDING,
+      obstacles,
+    );
     Object.assign(node.style, {
       maxWidth: constrained(appearance.value.maxWidth, next.maxWidth),
       maxHeight: constrained(appearance.value.maxHeight, next.maxHeight),
     });
     next = positionTooltip(
       localAnchor,
-      bounds,
+      area,
       { width: node.offsetWidth, height: node.offsetHeight },
       next.side,
+      GAP,
+      PADDING,
+      obstacles,
     );
   } finally {
     Object.assign(node.style, previous);

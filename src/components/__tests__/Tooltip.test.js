@@ -137,6 +137,73 @@ describe("optional item tooltip", () => {
     expect(wrapper.attributes("data-position")).toBe("top");
     wrapper.unmount();
   });
+  test("converts client rects to the container's pixels under an ancestor scale", async () => {
+    // Container laid out at 600x400, rendered at 0.5 scale by an ancestor.
+    const container = document.createElement("div");
+    Object.defineProperty(container, "offsetWidth", { value: 600 });
+    Object.defineProperty(container, "offsetHeight", { value: 400 });
+    container.getBoundingClientRect = () => ({
+      left: 100,
+      top: 50,
+      width: 300,
+      height: 200,
+    });
+    const wrapper = mount(ItemTooltip, {
+      props: {
+        item: { description: "Server" },
+        container,
+        // Item at (250, 150)-(350, 180) in container pixels, as client rect.
+        getAnchor: () => ({ left: 225, right: 275, top: 125, bottom: 140 }),
+        config: { tooltipWidth: 160 },
+      },
+    });
+    Object.defineProperty(wrapper.element, "offsetWidth", {
+      get() {
+        return parseFloat(this.style.width);
+      },
+    });
+    Object.defineProperty(wrapper.element, "offsetHeight", { value: 60 });
+    await wrapper.setProps({ coordinates: "A-1" });
+    expect(wrapper.attributes("data-side")).toBe("top");
+    expect(wrapper.element.style.left).toBe("220px");
+    expect(wrapper.element.style.top).toBe("80px");
+    wrapper.unmount();
+  });
+
+  test("moves away from obstacles such as the delete button", async () => {
+    const container = document.createElement("div");
+    container.getBoundingClientRect = () => ({
+      left: 100,
+      top: 50,
+      width: 600,
+      height: 400,
+    });
+    const obstacles = [];
+    const wrapper = mount(ItemTooltip, {
+      props: {
+        item: { description: "Server" },
+        container,
+        getAnchor: () => ({ left: 350, right: 450, top: 200, bottom: 230 }),
+        getObstacles: () => obstacles,
+        config: { tooltipWidth: 160 },
+      },
+    });
+    Object.defineProperty(wrapper.element, "offsetWidth", {
+      get() {
+        return parseFloat(this.style.width);
+      },
+    });
+    Object.defineProperty(wrapper.element, "offsetHeight", { value: 60 });
+    await wrapper.setProps({ coordinates: "A-1" });
+    expect(wrapper.element.style.top).toBe("80px");
+    // A button just above the item's right corner, in client coordinates.
+    obstacles.push({ left: 420, right: 442, top: 170, bottom: 192 });
+    await wrapper.setProps({ coordinates: "A-2" });
+    expect(wrapper.attributes("data-side")).toBe("top");
+    expect(wrapper.element.style.top).toBe("50px");
+    expect(wrapper.element.style.left).toBe("220px");
+    wrapper.unmount();
+  });
   test("forwards the full item on readonly hover and allows selection only when editable", async () => {
     const render = ({ item, isSelected, coordinates, view }) =>
       h(

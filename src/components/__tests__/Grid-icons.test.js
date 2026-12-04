@@ -1,12 +1,19 @@
-import { describe, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { mount } from "@vue/test-utils";
 import { h } from "vue";
 import GridPlan from "../GridPlan.vue";
 import { resolveGridIcon } from "../../lib/grid-icon";
+import { LAYOUT, mockSvgLayout, toPixels } from "./svg-layout";
 
 const path = "M2 2H22V22H2Z";
 
 describe("item icons", () => {
+  let restoreLayout;
+  beforeEach(() => {
+    restoreLayout = mockSvgLayout();
+  });
+  afterEach(() => restoreLayout());
+
   test("keeps library icons at a fixed size in 1x1 and larger items", async () => {
     const item = { id: "font-icon", typeId: 1, x: 2, y: 3, w: 1, h: 1 };
     const wrapper = mount(GridPlan, {
@@ -24,20 +31,26 @@ describe("item icons", () => {
       },
     });
     await wrapper.vm.$nextTick();
-    const check = () => {
-      const target = wrapper.find(".grid-plan-component-icon");
-      expect(target.attributes()).toMatchObject({ width: "1", height: "1" });
+    const check = (w, h) => {
+      const target = wrapper.find(
+        ".grid-plan-icon-layer .grid-plan-component-icon",
+      );
       expect(target.find("i").attributes("data-size")).toBe("32");
       expect(target.find("i").element.style.fontSize).toBe("22.4px");
-      expect(target.attributes("viewBox")).toBe("0 0 32 32");
-      expect(target.find("foreignObject").attributes()).toMatchObject({
-        x: "0",
-        y: "0",
-        width: "32",
-        height: "32",
-      });
+      const style = target.element.style;
+      expect([style.width, style.height]).toEqual(["32px", "32px"]);
+      // A 32px box scaled to one cell, centered on the item.
+      const [left, top] = toPixels(
+        wrapper,
+        item.x + w / 2 - 0.5,
+        item.y + h / 2 - 0.5,
+      );
+      const scale = LAYOUT.scale / 32;
+      expect(style.transform).toBe(
+        `translate(${left}px, ${top}px) scale(${scale})`,
+      );
     };
-    check();
+    check(1, 1);
     for (const [w, h] of [
       [1, 2],
       [2, 1],
@@ -45,10 +58,7 @@ describe("item icons", () => {
       [4, 4],
     ]) {
       await wrapper.setProps({ placedItems: [{ ...item, w, h }] });
-      check();
-      const target = wrapper.find(".grid-plan-component-icon");
-      expect(Number(target.attributes("x")) + 0.5).toBe(item.x + w / 2);
-      expect(Number(target.attributes("y")) + 0.5).toBe(item.y + h / 2);
+      check(w, h);
     }
     wrapper.unmount();
   });

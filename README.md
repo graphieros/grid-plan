@@ -764,7 +764,18 @@ To customize the styling of the menu and inventory, target the following css cla
 }
 .grid-plan-grid-3d-label {
 }
+.grid-plan-icon-layer {
+} /* HTML layer over the 2D grid holding componentIcon and deleteIcon slots */
+.grid-plan-delete-icon {
+} /* Wrapper of the deleteIcon slot content in 2D */
 ```
+
+In 2D, `componentIcon` and `deleteIcon` slot content is rendered as HTML in a
+layer over the SVG, not inside it (Safari misplaces HTML inside SVG when it uses
+`position` or `transform`, as many icon components do). Each icon wrapper is a
+`div.grid-plan-component-icon` laid out in a 32×32px box and scaled to one cell;
+the delete icon wrapper is a 16×16px box scaled to the delete button. Built-in and
+path icons (`availableTypes[].icon`) are still drawn inside the SVG.
 
 ## Icons
 
