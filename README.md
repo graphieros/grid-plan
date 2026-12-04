@@ -522,6 +522,7 @@ All properties are optional. Defaults below use the `dark` theme; `theme: "light
 | tooltipColor                 | string                           | "#FFFFFF"             | The tooltip text color                                                          |
 | showTooltip                  | boolean                          | true                  | Show item tooltips in both views                                                |
 | tooltipPosition              | "top", "bottom", "left", "right" | "top"                 | Preferred item tooltip placement; flips automatically                           |
+| tooltipOffset                | number                           | 0                     | Extra distance in px from the item, away from it on the shown side              |
 | tooltipBackgroundColor       | string                           | "#202622f2"           | Tooltip background color                                                        |
 | tooltipBorderRadius          | number OR string                 | 2                     | Tooltip corner radius; numbers are pixels                                       |
 | tooltipLineHeight            | number OR string                 | 1.5                   | Tooltip line height; numbers are unitless                                       |
@@ -615,8 +616,16 @@ Item tooltips are enabled by default in both views. Set `showTooltip` to `false`
 config: {
   showTooltip: false,      // default: true
   tooltipPosition: 'top',  // top, bottom, left, or right
+  tooltipOffset: 0,        // extra distance from the item, in pixels
 }
 ```
+
+`tooltipOffset` adds to the default 10px gap between the tooltip and its item,
+in the direction of the side the tooltip is shown on: `tooltipOffset: 10` moves a
+tooltip shown on top 10px up, one shown below 10px down, and one on the left or
+right 10px further left or right. It follows automatic flips, so the offset
+always points away from the item. Negative values bring the tooltip closer, down
+to touching the item; it never covers the item or the delete button.
 
 The hovered item takes priority; when the pointer leaves it, the selected item's
 tooltip is shown. Tooltips also work in readonly mode. When enabled, they replace

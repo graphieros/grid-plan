@@ -146,6 +146,11 @@ function update() {
   });
   const localAnchor = toLocal(anchor);
   const obstacles = (props.getObstacles?.() ?? []).map(toLocal);
+  // tooltipOffset moves the tooltip away from its item on whichever side it
+  // ends up (up when on top, right when on the right, ...). Negative values
+  // bring it closer, but never over the item.
+  const offset = Number(resolveConfig(props.config).tooltipOffset);
+  const gap = Math.max(0, GAP + (Number.isFinite(offset) ? offset : 0));
   // Measure the configured CSS dimensions without a previous side's limits.
   // Measure again after constraining them: wrapped custom content can be taller.
   const node = element.value;
@@ -173,7 +178,7 @@ function update() {
       area,
       natural,
       props.preferred,
-      GAP,
+      gap,
       PADDING,
       obstacles,
     );
@@ -186,7 +191,7 @@ function update() {
       area,
       { width: node.offsetWidth, height: node.offsetHeight },
       next.side,
-      GAP,
+      gap,
       PADDING,
       obstacles,
     );

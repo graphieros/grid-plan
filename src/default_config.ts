@@ -36,6 +36,7 @@ const defaults = {
   boxColor: "#5A5A5A",
   showTooltip: true,
   tooltipPosition: "top" as const,
+  tooltipOffset: 0,
   tooltipBackgroundColor: "#202622f2",
   tooltipBorderRadius: 2,
   tooltipLineHeight: 1.5,
