@@ -137,6 +137,183 @@ describe("optional item tooltip", () => {
     expect(wrapper.attributes("data-position")).toBe("top");
     wrapper.unmount();
   });
+  test("converts client rects to the container's pixels under an ancestor scale", async () => {
+    // Container laid out at 600x400, rendered at 0.5 scale by an ancestor.
+    const container = document.createElement("div");
+    Object.defineProperty(container, "offsetWidth", { value: 600 });
+    Object.defineProperty(container, "offsetHeight", { value: 400 });
+    container.getBoundingClientRect = () => ({
+      left: 100,
+      top: 50,
+      width: 300,
+      height: 200,
+    });
+    const wrapper = mount(ItemTooltip, {
+      props: {
+        item: { description: "Server" },
+        container,
+        // Item at (250, 150)-(350, 180) in container pixels, as client rect.
+        getAnchor: () => ({ left: 225, right: 275, top: 125, bottom: 140 }),
+        config: { tooltipWidth: 160 },
+      },
+    });
+    Object.defineProperty(wrapper.element, "offsetWidth", {
+      get() {
+        return parseFloat(this.style.width);
+      },
+    });
+    Object.defineProperty(wrapper.element, "offsetHeight", { value: 60 });
+    await wrapper.setProps({ coordinates: "A-1" });
+    expect(wrapper.attributes("data-side")).toBe("top");
+    expect(wrapper.element.style.left).toBe("220px");
+    expect(wrapper.element.style.top).toBe("80px");
+    wrapper.unmount();
+  });
+
+  describe("tooltipOffset", () => {
+    // 160x60 tooltip; item at (250, 150)-(350, 180) in a 600x400 container.
+    async function place(config, anchor = { top: 150, bottom: 180 }) {
+      const container = document.createElement("div");
+      container.getBoundingClientRect = () => ({
+        left: 0,
+        top: 0,
+        width: 600,
+        height: 400,
+      });
+      const wrapper = mount(ItemTooltip, {
+        props: {
+          item: { description: "Server" },
+          container,
+          getAnchor: () => ({ left: 250, right: 350, ...anchor }),
+          preferred: config.tooltipPosition,
+          config: { tooltipWidth: 160, ...config },
+        },
+      });
+      Object.defineProperty(wrapper.element, "offsetWidth", {
+        get() {
+          return parseFloat(this.style.width);
+        },
+      });
+      Object.defineProperty(wrapper.element, "offsetHeight", { value: 60 });
+      await wrapper.setProps({ coordinates: "A-1" });
+      const result = {
+        side: wrapper.attributes("data-side"),
+        left: parseFloat(wrapper.element.style.left),
+        top: parseFloat(wrapper.element.style.top),
+      };
+      wrapper.unmount();
+      return result;
+    }
+
+    test.each([
+      // side, default position, position with tooltipOffset: 15
+      ["top", { left: 220, top: 80 }, { left: 220, top: 65 }],
+      ["bottom", { left: 220, top: 190 }, { left: 220, top: 205 }],
+      ["left", { left: 80, top: 135 }, { left: 65, top: 135 }],
+      ["right", { left: 360, top: 135 }, { left: 375, top: 135 }],
+    ])("moves a %s tooltip away from its item", async (side, base, moved) => {
+      expect(await place({ tooltipPosition: side })).toEqual({ side, ...base });
+      expect(await place({ tooltipPosition: side, tooltipOffset: 0 })).toEqual({
+        side,
+        ...base,
+      });
+      expect(await place({ tooltipPosition: side, tooltipOffset: 15 })).toEqual(
+        { side, ...moved },
+      );
+    });
+
+    test("follows an automatic flip", async () => {
+      // No room above an item near the top: shown below, offset downwards.
+      expect(
+        await place(
+          { tooltipPosition: "top", tooltipOffset: 15 },
+          { top: 60, bottom: 100 },
+        ),
+      ).toEqual({ side: "bottom", left: 220, top: 125 });
+    });
+
+    test("brings the tooltip closer with negative values, never over the item", async () => {
+      expect(
+        await place({ tooltipPosition: "top", tooltipOffset: -4 }),
+      ).toEqual({ side: "top", left: 220, top: 84 });
+      expect(
+        await place({ tooltipPosition: "top", tooltipOffset: -50 }),
+      ).toEqual({ side: "top", left: 220, top: 90 });
+    });
+  });
+
+  test("uses each axis' own factor under a non-uniform ancestor scale", async () => {
+    // Laid out at 600x400, rendered at scale(0.9, 0.85): 540x340.
+    const container = document.createElement("div");
+    Object.defineProperty(container, "offsetWidth", { value: 600 });
+    Object.defineProperty(container, "offsetHeight", { value: 400 });
+    container.getBoundingClientRect = () => ({
+      left: 100,
+      top: 50,
+      width: 540,
+      height: 340,
+    });
+    const wrapper = mount(ItemTooltip, {
+      props: {
+        item: { description: "Server" },
+        container,
+        // Item at (250, 150)-(350, 180) in container pixels, as client rect.
+        getAnchor: () => ({
+          left: 100 + 0.9 * 250,
+          right: 100 + 0.9 * 350,
+          top: 50 + 0.85 * 150,
+          bottom: 50 + 0.85 * 180,
+        }),
+        config: { tooltipWidth: 160 },
+      },
+    });
+    Object.defineProperty(wrapper.element, "offsetWidth", {
+      get() {
+        return parseFloat(this.style.width);
+      },
+    });
+    Object.defineProperty(wrapper.element, "offsetHeight", { value: 60 });
+    await wrapper.setProps({ coordinates: "A-1" });
+    expect(wrapper.attributes("data-side")).toBe("top");
+    expect(parseFloat(wrapper.element.style.left)).toBeCloseTo(220);
+    expect(parseFloat(wrapper.element.style.top)).toBeCloseTo(80);
+    wrapper.unmount();
+  });
+
+  test("moves away from obstacles such as the delete button", async () => {
+    const container = document.createElement("div");
+    container.getBoundingClientRect = () => ({
+      left: 100,
+      top: 50,
+      width: 600,
+      height: 400,
+    });
+    const obstacles = [];
+    const wrapper = mount(ItemTooltip, {
+      props: {
+        item: { description: "Server" },
+        container,
+        getAnchor: () => ({ left: 350, right: 450, top: 200, bottom: 230 }),
+        getObstacles: () => obstacles,
+        config: { tooltipWidth: 160 },
+      },
+    });
+    Object.defineProperty(wrapper.element, "offsetWidth", {
+      get() {
+        return parseFloat(this.style.width);
+      },
+    });
+    Object.defineProperty(wrapper.element, "offsetHeight", { value: 60 });
+    await wrapper.setProps({ coordinates: "A-1" });
+    expect(wrapper.element.style.top).toBe("80px");
+    // A button just above the item's right corner, in client coordinates.
+    obstacles.push({ left: 420, right: 442, top: 170, bottom: 192 });
+    await wrapper.setProps({ coordinates: "A-2" });
+    expect(wrapper.attributes("data-side")).toBe("top");
+    expect(wrapper.element.style.top).toBe("50px");
+    expect(wrapper.element.style.left).toBe("220px");
+    wrapper.unmount();
+  });
   test("forwards the full item on readonly hover and allows selection only when editable", async () => {
     const render = ({ item, isSelected, coordinates, view }) =>
       h(

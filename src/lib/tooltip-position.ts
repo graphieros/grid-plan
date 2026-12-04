@@ -16,8 +16,60 @@ export interface TooltipLayout {
   maxWidth: number;
   maxHeight: number;
 }
+const overlaps = (a: TooltipAnchor, b: TooltipAnchor) =>
+  a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+
+// Move the side of the anchor the tooltip sits on past every obstacle the
+// tooltip would cover, keeping the same gap from the obstacle as from the
+// anchor. Only the tooltip's own box counts: an obstacle that reaches into the
+// gap but not the tooltip (a delete button flush with the item's edge) does
+// not move it. The tooltip stays centered on the original anchor.
+function clearAnchor(
+  side: GridPlanTooltipPosition,
+  anchor: TooltipAnchor,
+  center: { x: number; y: number },
+  size: TooltipSize,
+  gap: number,
+  obstacles: TooltipAnchor[],
+) {
+  const a = { ...anchor };
+  const box = (): TooltipAnchor => {
+    const x = {
+      left: center.x - size.width / 2,
+      right: center.x + size.width / 2,
+    };
+    const y = {
+      top: center.y - size.height / 2,
+      bottom: center.y + size.height / 2,
+    };
+    if (side === "top")
+      return { ...x, top: a.top - gap - size.height, bottom: a.top - gap };
+    if (side === "bottom")
+      return {
+        ...x,
+        top: a.bottom + gap,
+        bottom: a.bottom + gap + size.height,
+      };
+    if (side === "left")
+      return { ...y, left: a.left - gap - size.width, right: a.left - gap };
+    return { ...y, left: a.right + gap, right: a.right + gap + size.width };
+  };
+  // Each pass clears at least one more obstacle, so this terminates.
+  for (let pass = 0; pass < obstacles.length; pass += 1) {
+    const hit = obstacles.find((o) => overlaps(box(), o));
+    if (!hit) break;
+    if (side === "top") a.top = Math.min(a.top, hit.top);
+    else if (side === "bottom") a.bottom = Math.max(a.bottom, hit.bottom);
+    else if (side === "left") a.left = Math.min(a.left, hit.left);
+    else a.right = Math.max(a.right, hit.right);
+  }
+  return a;
+}
+
 // All coordinates are relative to the owning map. Prefer an unchanged,
 // centered tooltip; if none fits, constrain its size on the roomiest side.
+// The tooltip never covers the anchor, nor any of the `obstacles`
+// (e.g. the delete button).
 export function positionTooltip(
   anchor: TooltipAnchor,
   boundary: TooltipSize,
@@ -25,6 +77,7 @@ export function positionTooltip(
   preferred: GridPlanTooltipPosition = "top",
   gap = 10,
   padding = 8,
+  obstacles: TooltipAnchor[] = [],
 ) {
   const cx = (anchor.left + anchor.right) / 2;
   const cy = (anchor.top + anchor.bottom) / 2;
@@ -36,15 +89,63 @@ export function positionTooltip(
     0,
     2 * Math.min(cy - padding, boundary.height - padding - cy),
   );
+  const center = { x: cx, y: cy };
+  const across = {
+    width: Math.min(size.width, horizontal),
+    height: Math.min(size.height, vertical),
+  };
+  const anchors = {
+    top: clearAnchor(
+      "top",
+      anchor,
+      center,
+      { ...size, width: across.width },
+      gap,
+      obstacles,
+    ),
+    bottom: clearAnchor(
+      "bottom",
+      anchor,
+      center,
+      { ...size, width: across.width },
+      gap,
+      obstacles,
+    ),
+    left: clearAnchor(
+      "left",
+      anchor,
+      center,
+      { ...size, height: across.height },
+      gap,
+      obstacles,
+    ),
+    right: clearAnchor(
+      "right",
+      anchor,
+      center,
+      { ...size, height: across.height },
+      gap,
+      obstacles,
+    ),
+  };
   const rooms = {
-    top: { width: horizontal, height: Math.max(0, anchor.top - gap - padding) },
+    top: {
+      width: horizontal,
+      height: Math.max(0, anchors.top.top - gap - padding),
+    },
     bottom: {
       width: horizontal,
-      height: Math.max(0, boundary.height - padding - anchor.bottom - gap),
+      height: Math.max(
+        0,
+        boundary.height - padding - anchors.bottom.bottom - gap,
+      ),
     },
-    left: { width: Math.max(0, anchor.left - gap - padding), height: vertical },
+    left: {
+      width: Math.max(0, anchors.left.left - gap - padding),
+      height: vertical,
+    },
     right: {
-      width: Math.max(0, boundary.width - padding - anchor.right - gap),
+      width: Math.max(0, boundary.width - padding - anchors.right.right - gap),
       height: vertical,
     },
   };
@@ -84,15 +185,15 @@ export function positionTooltip(
     maxHeight: room.height,
     left:
       side === "left"
-        ? anchor.left - gap - width
+        ? anchors.left.left - gap - width
         : side === "right"
-          ? anchor.right + gap
+          ? anchors.right.right + gap
           : cx - width / 2,
     top:
       side === "top"
-        ? anchor.top - gap - height
+        ? anchors.top.top - gap - height
         : side === "bottom"
-          ? anchor.bottom + gap
+          ? anchors.bottom.bottom + gap
           : cy - height / 2,
   };
 }

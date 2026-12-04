@@ -5,15 +5,29 @@ import type { GridPlanResolvedConfig, GridPlanPlacedItem } from "../types";
 export function useGridCoordinates(config: () => GridPlanResolvedConfig) {
   const gridCoordinates = computed(() => {
     const c = config();
-    const axis = (size: number, alphabetic: boolean) => {
+    // labels[i] is the label shown for zero-based position i. Reversing only
+    // changes labels: positions always count from the top-left corner.
+    const axis = (size: number, alphabetic: boolean, reverse: boolean) => {
       const labels: (string | number)[] = [];
-      for (let i = 1; i <= size; i++)
-        labels.push(alphabetic ? formatCoordinate(i - 1, "alphabetic") : i);
+      for (let i = 0; i < size; i++) {
+        const index = reverse ? size - 1 - i : i;
+        labels.push(
+          alphabetic ? formatCoordinate(index, "alphabetic") : index + 1,
+        );
+      }
       return labels;
     };
     return {
-      abs: axis(c.gridWidth, c.abscissaType === "alphabetic"),
-      ord: axis(c.gridHeight, c.ordinatesType === "alphabetic"),
+      abs: axis(
+        c.gridWidth,
+        c.abscissaType === "alphabetic",
+        c.reverseAbscissa === true,
+      ),
+      ord: axis(
+        c.gridHeight,
+        c.ordinatesType === "alphabetic",
+        c.reverseOrdinates === true,
+      ),
     };
   });
 

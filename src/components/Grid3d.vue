@@ -63,6 +63,7 @@ import { useItemKeyboard } from "../composables/useItemKeyboard";
 import ItemTooltip from "./ItemTooltip.vue";
 import { convertColorToHex } from "../lib";
 import { positionDeleteButton } from "../lib/delete-button-position";
+import { containerScale } from "../lib/container-scale";
 import { canPlace, editFootprint } from "../lib/grid3d-edit";
 import { resolveGridIcon } from "../lib/grid-icon";
 
@@ -139,6 +140,22 @@ function projectedItemBounds(item: GridPlanPlacedItem | null) {
       ((1 - Math.min(...points.map((p) => p.y))) * bounds.height) / 2,
   };
 }
+function tooltipObstacles() {
+  const button = deleteButton.value;
+  if (!button?.isConnected || button.style.visibility === "hidden") return [];
+  const rect = button.getBoundingClientRect();
+  if (!rect.width && !rect.height) return [];
+  // Leave room for the button's focus ring.
+  return [
+    {
+      left: rect.left - 4,
+      right: rect.right + 4,
+      top: rect.top - 4,
+      bottom: rect.bottom + 4,
+    },
+  ];
+}
+
 function positionDeleteControl() {
   const button = deleteButton.value;
   if (!button || !isPlacedItem(activeEntity.value) || !container.value) return;
@@ -148,12 +165,15 @@ function positionDeleteControl() {
   const bounds = container.value.getBoundingClientRect();
   const width = container.value.clientWidth;
   const height = container.value.clientHeight;
+  // Client pixels to the container's own pixels (ancestor CSS transforms).
+  const scale = containerScale(container.value, bounds);
+  const k = { x: scale.x || 1, y: scale.y || 1 };
   const position = positionDeleteButton(
     {
-      left: anchor.left - bounds.left,
-      right: anchor.right - bounds.left,
-      top: anchor.top - bounds.top,
-      bottom: anchor.bottom - bounds.top,
+      left: (anchor.left - bounds.left) / k.x,
+      right: (anchor.right - bounds.left) / k.x,
+      top: (anchor.top - bounds.top) / k.y,
+      bottom: (anchor.bottom - bounds.top) / k.y,
     },
     { width, height },
     22,
@@ -1174,6 +1194,7 @@ watch(
       :item="tooltipItem"
       :container="container"
       :get-anchor="tooltipAnchor"
+      :get-obstacles="tooltipObstacles"
       :coordinates="itemCoordinates(tooltipItem)"
       view="3d"
       :is-selected="tooltipItem.id === activeEntity?.id"

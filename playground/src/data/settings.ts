@@ -6,6 +6,7 @@ export const groups: SettingsGroup[] = [
     keys: [
       "showTooltip",
       "tooltipPosition",
+      "tooltipOffset",
       "tooltipColor",
       "tooltipBackgroundColor",
       "tooltipBorderRadius",
@@ -35,7 +36,9 @@ export const groups: SettingsGroup[] = [
     hint: "Labels, typography, and coordinate styles.",
     keys: [
       "abscissaType",
+      "reverseAbscissa",
       "ordinatesType",
+      "reverseOrdinates",
       "fontFamily",
       "itemNameFontSizeRatio",
       "itemCoordinatesFontSizeRatio",
@@ -78,6 +81,7 @@ export const choices: Partial<Record<ConfigKey, readonly string[]>> = {
   ordinatesType: ["alphabetic", "numeric"],
 };
 export const numbers: Partial<Record<ConfigKey, NumericConstraint>> = {
+  tooltipOffset: { min: -10, max: 60, step: 1 },
   tooltipBorderRadius: { min: 0, max: 80, step: 1 },
   tooltipLineHeight: { min: 0.5, max: 4, step: 0.1 },
   tooltipWidth: { min: 40, max: 1200, step: 10 },

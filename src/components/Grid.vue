@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useGridCoordinates } from "../composables/useGridCoordinates";
-import { computed, ref, watchPostEffect, watch } from "vue";
+import { computed, ref, watch, onMounted, onBeforeUnmount } from "vue";
 import type {
   GridViewProps,
   GridViewEvents,
@@ -17,6 +17,7 @@ import ItemTooltip from "./ItemTooltip.vue";
 import { resolveGridIcon } from "../lib/grid-icon";
 import { positionDeleteButton } from "../lib/delete-button-position";
 import { editFootprint } from "../lib/grid3d-edit";
+import { containerScale } from "../lib/container-scale";
 
 const props = withDefaults(defineProps<GridViewProps>(), {
   items: () => [],
@@ -390,24 +391,48 @@ const tooltipItem = computed(
     (entity.value.x !== undefined ? entity.value : null),
 );
 
+// Leave room for the focus stroke drawn around the delete button.
+const OBSTACLE_MARGIN = 4;
+const deleteControl = ref<SVGGElement | null>(null);
+function tooltipObstacles() {
+  const rect = deleteControl.value?.getBoundingClientRect();
+  if (!rect || (!rect.width && !rect.height)) return [];
+  return [
+    {
+      left: rect.left - OBSTACLE_MARGIN,
+      right: rect.right + OBSTACLE_MARGIN,
+      top: rect.top - OBSTACLE_MARGIN,
+      bottom: rect.bottom + OBSTACLE_MARGIN,
+    },
+  ];
+}
+
+// Client rect of the tooltip item, from the same layout-based frame as the
+// icon layer (see svgFrame) so Safari places it correctly under transforms.
 function tooltipAnchor() {
   const item = tooltipItem.value;
-  const matrix = SVG.value?.getScreenCTM?.();
-  if (!item || !matrix) return null;
-  const points = [
-    [item.x, item.y],
-    [item.x + item.w, item.y],
-    [item.x, item.y + item.h],
-    [item.x + item.w, item.y + item.h],
-  ].map(([x, y]) => ({
-    x: matrix.a * x + matrix.c * y + matrix.e,
-    y: matrix.b * x + matrix.d * y + matrix.f,
-  }));
+  const frame = svgFrame.value;
+  const container = gridContainer.value;
+  if (!item || !frame || !container) return null;
+  const outer = container.getBoundingClientRect();
+  const k = containerScale(container, outer);
+  const toClient = (x: number, y: number) => ({
+    x:
+      outer.left +
+      k.x *
+        (container.clientLeft - container.scrollLeft + frame.x + frame.sx * x),
+    y:
+      outer.top +
+      k.y *
+        (container.clientTop - container.scrollTop + frame.y + frame.sy * y),
+  });
+  const start = toClient(item.x, item.y);
+  const end = toClient(item.x + item.w, item.y + item.h);
   return {
-    left: Math.min(...points.map((p) => p.x)),
-    right: Math.max(...points.map((p) => p.x)),
-    top: Math.min(...points.map((p) => p.y)),
-    bottom: Math.max(...points.map((p) => p.y)),
+    left: Math.min(start.x, end.x),
+    right: Math.max(start.x, end.x),
+    top: Math.min(start.y, end.y),
+    bottom: Math.max(start.y, end.y),
   };
 }
 
@@ -441,9 +466,11 @@ const infoItems = computed(() => {
   return result;
 });
 
-// Reserve the same space before and during interaction so hovering or dragging
-// at an edge does not change the grid scale underneath the pointer.
-const labelWidth = ref(0);
+// Label widths, measured up front so that showing a label (hover, selection,
+// drag) never has to wait for a measurement. They position labels; they only
+// size the viewBox when a label is too wide to fit at all.
+const nameWidths = ref(new Map<string, number>());
+const coordinatesWidth = ref(0);
 const labelContent = computed(() => {
   const names = [...new Set(props.items.map((item) => item.description ?? ""))];
   const abs =
@@ -454,45 +481,220 @@ const labelContent = computed(() => {
     [...gridCoordinates.value.ord].sort(
       (a, b) => String(b).length - String(a).length,
     )[0] ?? "";
-  return [
-    ...names.map((text) => ({ text, size: itemNameFontSizeRatio.value })),
-    {
+  return {
+    names: names.map((text) => ({ text, size: itemNameFontSizeRatio.value })),
+    coordinates: {
       text: `${abs}-${ord}, ${abs}-${ord}`,
       size: itemCoordinatesFontSizeRatio.value,
     },
-  ];
+  };
 });
 
-watchPostEffect(() => {
-  const labels = labelContent.value;
-  const font = props.config.fontFamily;
-  if (!SVG.value) return;
+// getComputedTextLength() returns 0 while the SVG is not rendered (e.g. an
+// ancestor has display: none). Fall back to an estimate, then measure again
+// once the grid is laid out.
+let labelsMeasuredHidden = false;
+
+function measureLabels() {
+  const svg = SVG.value;
+  if (!svg) return;
   const probe = document.createElementNS("http://www.w3.org/2000/svg", "text");
   probe.style.visibility = "hidden";
-  probe.setAttribute("font-family", font || "Arial");
-  SVG.value.appendChild(probe);
+  probe.setAttribute("font-family", props.config.fontFamily || "Arial");
+  svg.appendChild(probe);
+  let hidden = false;
+  const measure = ({ text, size }: { text: string; size: number }) => {
+    const estimate = text.length * size;
+    if (typeof probe.getComputedTextLength !== "function") return estimate;
+    probe.textContent = text;
+    probe.setAttribute("font-size", String(size));
+    const measured = probe.getComputedTextLength();
+    if (measured > 0 || !text.trim()) return measured;
+    hidden = true;
+    return estimate;
+  };
   try {
-    labelWidth.value = Math.max(
-      0,
-      ...labels.map(({ text, size }) => {
-        probe.textContent = text;
-        probe.setAttribute("font-size", String(size));
-        return typeof probe.getComputedTextLength === "function"
-          ? probe.getComputedTextLength()
-          : text.length * size;
-      }),
-    );
+    const { names, coordinates } = labelContent.value;
+    nameWidths.value = new Map(names.map((name) => [name.text, measure(name)]));
+    coordinatesWidth.value = measure(coordinates);
   } finally {
     probe.remove();
   }
+  labelsMeasuredHidden = hidden;
+}
+
+watch([labelContent, () => props.config.fontFamily, SVG], measureLabels, {
+  flush: "post",
+  immediate: true,
 });
 
-const viewport = computed(() => {
-  const horizontal = Math.max(
+// Maps SVG user units to pixels inside the grid container, for the HTML
+// layer drawn over the SVG. Null while the SVG is not laid out.
+//
+// Built from layout values only (offsets, layout sizes, viewBox), never from
+// getScreenCTM(): Safari's screen matrix ignores ancestor CSS transforms (e.g.
+// a dialog animating its scale) while client rects include them. Positions in
+// container pixels are unaffected by such transforms, so the layer moves and
+// scales with the SVG and never needs re-measuring when an ancestor moves.
+const svgFrame = ref<{ x: number; y: number; sx: number; sy: number } | null>(
+  null,
+);
+function updateSvgFrame() {
+  const svg = SVG.value;
+  const container = gridContainer.value;
+  const box = viewBoxRect.value;
+  if (!svg || !container) {
+    svgFrame.value = null;
+    return;
+  }
+  const outer = container.getBoundingClientRect();
+  const inner = svg.getBoundingClientRect();
+  const k = containerScale(container, outer);
+  // Client sizes are fractional; clientWidth/clientHeight are rounded.
+  const width = inner.width / k.x;
+  const height = inner.height / k.y;
+  if (!k.x || !k.y || !width || !height || !box.width || !box.height) {
+    svgFrame.value = null;
+    return;
+  }
+  // The root SVG uses the default preserveAspectRatio: xMidYMid meet.
+  const scale = Math.min(width / box.width, height / box.height);
+  const next = {
+    x:
+      (inner.left - outer.left) / k.x -
+      container.clientLeft +
+      container.scrollLeft +
+      (width - box.width * scale) / 2 -
+      box.x * scale,
+    y:
+      (inner.top - outer.top) / k.y -
+      container.clientTop +
+      container.scrollTop +
+      (height - box.height * scale) / 2 -
+      box.y * scale,
+    sx: scale,
+    sy: scale,
+  };
+  const previous = svgFrame.value;
+  if (
+    !previous ||
+    (Object.keys(next) as (keyof typeof next)[]).some(
+      (key) => Math.abs(next[key] - previous[key]) > 0.01,
+    )
+  )
+    svgFrame.value = next;
+}
+
+/** Absolutely positions a box of `size` user units at (x, y). */
+function layerStyle(x: number, y: number, size: number, content: number) {
+  const frame = svgFrame.value!;
+  return {
+    position: "absolute" as const,
+    left: "0",
+    top: "0",
+    width: `${content}px`,
+    height: `${content}px`,
+    transformOrigin: "0 0",
+    transform: `translate(${frame.x + frame.sx * x}px, ${frame.y + frame.sy * y}px) scale(${(frame.sx * size) / content}, ${(frame.sy * size) / content})`,
+  };
+}
+
+const htmlLayer = computed(() => {
+  if (!svgFrame.value) return [];
+  const entries: {
+    key: string;
+    placedItem?: GridPlanPlacedItem;
+    deleteItem?: GridPlanPlacedItem;
+    style: Record<string, string>;
+  }[] = [];
+  if (slots.componentIcon && props.config.showIcons !== false)
+    for (const { item, icon } of decoratedItems.value) {
+      if (icon || item.x === undefined) continue;
+      entries.push({
+        key: `icon-${item.id}`,
+        placedItem: item,
+        style: {
+          ...layerStyle(
+            item.x + item.w / 2 - 0.5,
+            item.y + item.h / 2 - 0.5,
+            1,
+            32,
+          ),
+          opacity: String(
+            entity.value.id !== undefined && entity.value.id !== item.id
+              ? props.config.nonSelectedOpacity
+              : 1,
+          ),
+        },
+      });
+    }
+  const button = deleteButtonPosition.value;
+  const selected = entity.value;
+  if (slots.deleteIcon && button && !props.readonly && isPlacedItem(selected))
+    entries.push({
+      key: "delete",
+      deleteItem: selected,
+      style: layerStyle(button.x + 0.13, button.y + 0.13, 0.39, 16),
+    });
+  return entries;
+});
+
+// Ancestor transforms don't change the frame, but a grid mounted while scaled
+// to nothing has none to measure: measure again when an animation ends.
+const remeasure = () => updateSvgFrame();
+let resizeObserver: ResizeObserver | null = null;
+onMounted(() => {
+  updateSvgFrame();
+  document.addEventListener("transitionend", remeasure, true);
+  document.addEventListener("animationend", remeasure, true);
+  if (typeof ResizeObserver === "undefined" || !gridContainer.value) return;
+  resizeObserver = new ResizeObserver(() => {
+    if (labelsMeasuredHidden) measureLabels();
+    updateSvgFrame();
+  });
+  resizeObserver.observe(gridContainer.value);
+  if (SVG.value) resizeObserver.observe(SVG.value);
+});
+onBeforeUnmount(() => {
+  document.removeEventListener("transitionend", remeasure, true);
+  document.removeEventListener("animationend", remeasure, true);
+  resizeObserver?.disconnect();
+  resizeObserver = null;
+});
+
+function infoLabelWidth(item: GridPlanPlacedItem) {
+  const text = item.description ?? "";
+  return Math.max(
+    nameWidths.value.get(text) ?? text.length * itemNameFontSizeRatio.value,
+    coordinatesWidth.value,
+  );
+}
+
+const LABEL_PADDING = 0.25;
+
+// Fixed so that placing, removing or renaming items does not rescale the grid.
+// It only grows when a label is wider than the grid and cannot fit anywhere.
+const horizontalMargin = computed(() => {
+  const widest = Math.max(coordinatesWidth.value, ...nameWidths.value.values());
+  return Math.max(
     2,
-    labelWidth.value / 2 + 0.25,
+    (widest - width.value) / 2 + LABEL_PADDING,
     (props.config.handleSize ?? 0.3) / 2 + 0.25,
   );
+});
+
+// Centre labels under their item, sliding them inwards near an edge so they
+// stay inside the viewBox. Both lines share one x so they stay aligned.
+function infoLabelX(item: GridPlanPlacedItem) {
+  const half = infoLabelWidth(item) / 2;
+  const min = -horizontalMargin.value + LABEL_PADDING + half;
+  const max = width.value + horizontalMargin.value - LABEL_PADDING - half;
+  if (min > max) return width.value / 2;
+  return Math.min(max, Math.max(min, item.x + item.w / 2));
+}
+
+const viewBoxRect = computed(() => {
+  const horizontal = horizontalMargin.value;
   const top =
     Math.max(2, (props.config.handleSize ?? 0.3) / 2 + 0.25) +
     Math.max(
@@ -512,8 +714,20 @@ const viewport = computed(() => {
       props.config.itemNameOffsetY,
       props.config.itemCoordinatesOffsetY,
     );
-  return `${-horizontal} ${-top} ${width.value + horizontal * 2} ${height.value + top + bottom}`;
+  return {
+    x: -horizontal,
+    y: -top,
+    width: width.value + horizontal * 2,
+    height: height.value + top + bottom,
+  };
 });
+const viewport = computed(() => {
+  const { x, y, width, height } = viewBoxRect.value;
+  return `${x} ${y} ${width} ${height}`;
+});
+
+// A new viewBox rescales the SVG even when its box keeps the same size.
+watch(viewport, updateSvgFrame, { flush: "post" });
 
 function itemInfoTop(item: GridPlanPlacedItem) {
   const top = item.y + item.h + 0.5;
@@ -798,47 +1012,6 @@ function getItemFill(item: GridPlanPlacedItem) {
           />
         </text>
         <svg
-          v-if="
-            config.showIcons !== false &&
-            placedItem.x !== undefined &&
-            slots.componentIcon &&
-            !icon
-          "
-          class="grid-plan-component-icon"
-          :x="placedItem.x + placedItem.w / 2 - 0.5"
-          :y="placedItem.y + placedItem.h / 2 - 0.5"
-          width="1"
-          height="1"
-          viewBox="0 0 32 32"
-          preserveAspectRatio="xMidYMid meet"
-          aria-hidden="true"
-          :style="`opacity:${entity.id !== undefined ? (entity.id === placedItem.id ? '1' : config.nonSelectedOpacity) : '1'}; pointer-events: none; user-select: none`"
-        >
-          <foreignObject x="0" y="0" width="32" height="32">
-            <div
-              xmlns="http://www.w3.org/1999/xhtml"
-              :style="{
-                width: '32px',
-                height: '32px',
-                display: 'grid',
-                placeItems: 'center',
-                fontSize: '22.4px',
-                lineHeight: 1,
-                color: placedItem.iconColor || config.iconColor,
-              }"
-            >
-              <slot
-                name="componentIcon"
-                v-bind="{
-                  placedItem,
-                  iconColor: config.iconColor,
-                  maxSize: 32,
-                }"
-              />
-            </div>
-          </foreignObject>
-        </svg>
-        <svg
           v-if="icon"
           class="grid-plan-component-icon"
           :x="placedItem.x + placedItem.w / 2 - 0.5"
@@ -950,6 +1123,7 @@ function getItemFill(item: GridPlanPlacedItem) {
       <g
         v-if="!readonly && entity.x !== undefined && deleteButtonPosition"
         class="grid-plan-delete-control"
+        ref="deleteControl"
         :data-position="deleteButtonPosition.side"
         :transform="`translate(${deleteButtonPosition.x} ${deleteButtonPosition.y})`"
       >
@@ -973,28 +1147,8 @@ function getItemFill(item: GridPlanPlacedItem) {
           @click.stop="deleteEntity"
           style="cursor: pointer; outline: none; outline-width: 0"
         />
-        <foreignObject
-          v-if="slots.deleteIcon"
-          x="0.13"
-          y="0.13"
-          width="0.39"
-          height="0.39"
-          style="pointer-events: none; overflow: hidden"
-        >
-          <div
-            style="
-              display: grid;
-              place-items: center;
-              width: 100%;
-              height: 100%;
-              color: white;
-            "
-          >
-            <slot name="deleteIcon" :item="entity" />
-          </div>
-        </foreignObject>
         <svg
-          v-else
+          v-if="!slots.deleteIcon"
           x="0.13"
           y="0.13"
           width="0.39"
@@ -1049,7 +1203,7 @@ function getItemFill(item: GridPlanPlacedItem) {
         style="pointer-events: none"
       >
         <text
-          :x="infoItem.x + infoItem.w - infoItem.w / 2"
+          :x="infoLabelX(infoItem)"
           :y="
             itemInfoTop(infoItem) +
             itemNameFontSizeRatio +
@@ -1065,7 +1219,7 @@ function getItemFill(item: GridPlanPlacedItem) {
           {{ infoItem.description }}
         </text>
         <text
-          :x="infoItem.x + infoItem.w - infoItem.w / 2"
+          :x="infoLabelX(infoItem)"
           :y="
             itemInfoTop(infoItem) +
             0.3 +
@@ -1084,12 +1238,69 @@ function getItemFill(item: GridPlanPlacedItem) {
         </text>
       </g>
     </svg>
+    <!-- Slot icons are HTML, drawn over the SVG rather than inside a
+         foreignObject: Safari misplaces foreignObject content that has its own
+         layer (position, transform, ...), which many icon components use. -->
+    <div
+      v-if="htmlLayer.length"
+      class="grid-plan-icon-layer"
+      aria-hidden="true"
+      style="
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 0;
+        height: 0;
+        overflow: visible;
+        pointer-events: none;
+        user-select: none;
+      "
+    >
+      <template v-for="entry in htmlLayer" :key="entry.key">
+        <div
+          v-if="entry.placedItem"
+          class="grid-plan-component-icon"
+          :data-item-id="entry.placedItem.id"
+          :style="{
+            ...entry.style,
+            display: 'grid',
+            placeItems: 'center',
+            fontSize: '22.4px',
+            lineHeight: 1,
+            color: entry.placedItem.iconColor || config.iconColor,
+          }"
+        >
+          <slot
+            name="componentIcon"
+            v-bind="{
+              placedItem: entry.placedItem,
+              iconColor: config.iconColor,
+              maxSize: 32,
+            }"
+          />
+        </div>
+        <div
+          v-else-if="entry.deleteItem"
+          class="grid-plan-delete-icon"
+          :style="{
+            ...entry.style,
+            display: 'grid',
+            placeItems: 'center',
+            overflow: 'hidden',
+            color: 'white',
+          }"
+        >
+          <slot name="deleteIcon" :item="entry.deleteItem" />
+        </div>
+      </template>
+    </div>
     <ItemTooltip
       :config="config"
       v-if="config.showTooltip && tooltipItem"
       :item="tooltipItem"
       :container="gridContainer"
       :get-anchor="tooltipAnchor"
+      :get-obstacles="tooltipObstacles"
       :coordinates="itemCoordinates(tooltipItem)"
       view="2d"
       :is-selected="tooltipItem.id === entity.id"

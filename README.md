@@ -431,6 +431,32 @@ the existing range label, for example `B-3, C-4`. The `before` and `after` slots
 receive a `displayCoordinates(item)` function returning the same structure.
 Display values react to axis configuration changes without modifying items.
 
+### Reversed numbering
+
+Some grids are numbered from the other end, such as server racks, where U1 is the
+bottom slot. `reverseOrdinates: true` numbers rows from the bottom and
+`reverseAbscissa: true` numbers columns from the right. Both can be combined and
+work with numeric and alphabetic labels.
+
+```js
+const config = {
+  gridHeight: 42,
+  ordinatesType: "numeric",
+  reverseOrdinates: true, // bottom row is 1, top row is 42
+};
+```
+
+Like the axis types, these options only change labels: the 2D axes, the
+crosshair label, the coordinates under the selected item, `displayCoordinates`
+and the 3D labels. Item `x` and `y` keep counting from the top-left corner, so
+toggling them never moves an item. With the config above, an item at
+`{ x: 0, y: 0, w: 1, h: 2 }` (the top two rows) is labelled `A-42, A-41`, and its
+`y` is still `0` in events and in `plan.items`.
+
+The `formatCoordinate` and `parseCoordinate` helpers ignore these options. To
+store a reversed label, convert the position first:
+`formatCoordinate(gridHeight - 1 - item.y, "numeric")`.
+
 For backend formats, use the optional exported conversion helpers explicitly:
 
 ```js
@@ -467,6 +493,7 @@ All properties are optional. Defaults below use the `dark` theme; `theme: "light
 | ---------------------------- | -------------------------------- | --------------------- | ------------------------------------------------------------------------------- |
 | theme                        | "dark" OR "light"                | "dark"                | Color theme; explicit configuration overrides its palette                       |
 | abscissaType                 | "alphabetic" OR "numeric"        | "alphabetic"          | Display abscissa coordinates as letters or numbers                              |
+| reverseAbscissa              | boolean                          | false                 | Number columns from the right (labels only)                                     |
 | coordinatesBackground        | string                           | "#2A2A2A"             | Background color of the coordinates cells                                       |
 | coordinatesColor             | string                           | "#8A8A8A"             | Text color of the coordinates cells                                             |
 | crosshairBackground          | string                           | "#4A4A4A"             | Background color of the crosshair                                               |
@@ -488,12 +515,14 @@ All properties are optional. Defaults below use the `dark` theme; `theme: "light
 | showIcons                    | boolean                          | true                  | Show item icons in 2D and 3D, including the componentIcon slot                  |
 | nonSelectedOpacity           | number                           | 0.3                   | The opacity of non selected components when a component is selected             |
 | ordinatesType                | "alphabetic" OR "numeric"        | "numeric"             | Display ordinate coordinates as letters or numbers                              |
+| reverseOrdinates             | boolean                          | false                 | Number rows from the bottom, e.g. rack units (labels only)                      |
 | showCrosshair                | boolean                          | true                  | Show crosshair when hovering available cells                                    |
 | showGrid3d                   | boolean                          | false                 | Show the 3d blueprint                                                           |
 | showGrid2d                   | boolean                          | true                  | Show the 2d blueprint                                                           |
 | tooltipColor                 | string                           | "#FFFFFF"             | The tooltip text color                                                          |
 | showTooltip                  | boolean                          | true                  | Show item tooltips in both views                                                |
 | tooltipPosition              | "top", "bottom", "left", "right" | "top"                 | Preferred item tooltip placement; flips automatically                           |
+| tooltipOffset                | number                           | 0                     | Extra distance in px from the item, away from it on the shown side              |
 | tooltipBackgroundColor       | string                           | "#202622f2"           | Tooltip background color                                                        |
 | tooltipBorderRadius          | number OR string                 | 2                     | Tooltip corner radius; numbers are pixels                                       |
 | tooltipLineHeight            | number OR string                 | 1.5                   | Tooltip line height; numbers are unitless                                       |
@@ -587,8 +616,16 @@ Item tooltips are enabled by default in both views. Set `showTooltip` to `false`
 config: {
   showTooltip: false,      // default: true
   tooltipPosition: 'top',  // top, bottom, left, or right
+  tooltipOffset: 0,        // extra distance from the item, in pixels
 }
 ```
+
+`tooltipOffset` adds to the default 10px gap between the tooltip and its item,
+in the direction of the side the tooltip is shown on: `tooltipOffset: 10` moves a
+tooltip shown on top 10px up, one shown below 10px down, and one on the left or
+right 10px further left or right. It follows automatic flips, so the offset
+always points away from the item. Negative values bring the tooltip closer, down
+to touching the item; it never covers the item or the delete button.
 
 The hovered item takes priority; when the pointer leaves it, the selected item's
 tooltip is shown. Tooltips also work in readonly mode. When enabled, they replace
@@ -736,7 +773,18 @@ To customize the styling of the menu and inventory, target the following css cla
 }
 .grid-plan-grid-3d-label {
 }
+.grid-plan-icon-layer {
+} /* HTML layer over the 2D grid holding componentIcon and deleteIcon slots */
+.grid-plan-delete-icon {
+} /* Wrapper of the deleteIcon slot content in 2D */
 ```
+
+In 2D, `componentIcon` and `deleteIcon` slot content is rendered as HTML in a
+layer over the SVG, not inside it (Safari misplaces HTML inside SVG when it uses
+`position` or `transform`, as many icon components do). Each icon wrapper is a
+`div.grid-plan-component-icon` laid out in a 32×32px box and scaled to one cell;
+the delete icon wrapper is a 16×16px box scaled to the delete button. Built-in and
+path icons (`availableTypes[].icon`) are still drawn inside the SVG.
 
 ## Icons
 
