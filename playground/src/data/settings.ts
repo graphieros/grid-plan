@@ -36,6 +36,7 @@ export const groups: SettingsGroup[] = [
       "grid3dPosition",
       "gridWidth",
       "gridHeight",
+      "gridMargin",
     ],
   },
   {

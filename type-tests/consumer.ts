@@ -88,6 +88,13 @@ const optionsConfig: GridPlanConfig = {
   tooltipArrowSize: "0.5rem",
   itemStyleOverridesType: true,
 };
+const marginConfigs: GridPlanConfig[] = [
+  { gridMargin: 0 },
+  { gridMargin: "0.5rem" },
+  { gridMargin: null },
+];
+// @ts-expect-error gridMargin is a pixel number or a CSS length string
+const badMargin: GridPlanConfig = { gridMargin: true };
 // @ts-expect-error coordinatesFormatter receives two strings
 const badCompact: GridPlanConfig = { coordinatesFormatter: (x: number) => "" };
 const defaults: number = defaultConfig.gridWidth;

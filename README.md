@@ -325,6 +325,23 @@ change, or `null` while the 2D grid is hidden or not laid out:
 The variables are not set while the 2D grid is hidden or not laid out. The
 `GridPlanLayout` type describes the event's value.
 
+### Fixed margin
+
+By default, the plan leaves room around the axis labels in grid units, so the
+margin grows with the cell size: zooming the plan in moves the grid, and
+`gridTop`, further down. `gridMargin` replaces it with a margin that keeps the
+same size at any cell size. A number is in pixels; a string is any CSS length,
+such as `"0.5rem"`:
+
+```js
+const config = { gridMargin: 0 }; // the axis labels touch the component's edges at any zoom
+```
+
+With `gridMargin: 0`, `gridTop` only includes what is rendered above the grid
+(the 3D view, the `before` slot, the menu). Handles, the delete control, item
+labels drawn below the grid (with `showTooltip: false`) and wide labels may
+overflow into the margin; whatever goes past it is clipped by the component.
+
 ## Example
 
 - Script:
@@ -675,6 +692,7 @@ All properties are optional. Defaults below use the `dark` theme; `theme: "light
 | grid3dPosition               | "top" OR "bottom"                | "top"                 | Display 3d blueprint on top or below                                                             |
 | gridFill                     | string                           | "#3A3A3A"             | Background color of unused blueprint cells                                                       |
 | gridHeight                   | number                           | 20                    | The height of the blueprint in cell units                                                        |
+| gridMargin                   | number OR string OR null         | null                  | Fixed margin around the axis labels; numbers are pixels; null leaves room in grid units          |
 | gridHighlightColor           | string                           | "#FFFFFF"             | The contour of available cells on hover                                                          |
 | gridStroke                   | string                           | "#1A1A1A"             | The color of grid lines                                                                          |
 | gridStrokeWidth              | number                           | 0.02                  | Grid line width in cell units                                                                    |

@@ -327,6 +327,91 @@ describe("layout variables", () => {
   });
 });
 
+describe("gridMargin", () => {
+  const viewBox = (wrapper) => wrapper.find("svg").attributes("viewBox");
+  const container = (wrapper) => wrapper.find(".grid-plan-grid").element;
+  // Measure again, as a browser does when the plan is resized.
+  const relayout = async (wrapper) => {
+    document.dispatchEvent(new Event("transitionend"));
+    await wrapper.vm.$nextTick();
+  };
+
+  test("leaves the default margin unchanged when unset or null", async () => {
+    const unset = mountPlan();
+    const nulled = mountPlan({
+      config: { showTooltip: false, showGrid3d: false, gridMargin: null },
+    });
+    await unset.vm.$nextTick();
+    await nulled.vm.$nextTick();
+    expect(viewBox(nulled)).toBe(viewBox(unset));
+    expect(viewBox(unset)).not.toBe("-1 -1 22 22");
+    expect(container(unset).style.padding).toBe("");
+    expect(container(unset).style.boxSizing).toBe("");
+    expect(unset.find("svg").element.style.display).toBe("");
+    unset.unmount();
+    nulled.unmount();
+  });
+
+  test("ends the viewBox at the axis labels and pads the container", async () => {
+    const wrapper = mountPlan({
+      config: {
+        showTooltip: false,
+        showGrid3d: false,
+        gridMargin: 0,
+        // Neither handles nor wide labels widen the viewBox any more.
+        handleSize: 1.2,
+        itemNameFontSizeRatio: 2,
+      },
+      placedItems: [rack({ description: "A very long rack description" })],
+    });
+    await wrapper.vm.$nextTick();
+    expect(viewBox(wrapper)).toBe("-1 -1 22 22");
+    expect(container(wrapper).style.padding).toBe("0px");
+    expect(container(wrapper).style.boxSizing).toBe("border-box");
+    expect(wrapper.find("svg").element.style.display).toBe("block");
+
+    await wrapper.setProps({
+      config: { showTooltip: false, showGrid3d: false, gridMargin: 12 },
+    });
+    expect(container(wrapper).style.padding).toBe("12px");
+    await wrapper.setProps({
+      config: { showTooltip: false, showGrid3d: false, gridMargin: "0.5rem" },
+    });
+    expect(container(wrapper).style.padding).toBe("0.5rem");
+    expect(viewBox(wrapper)).toBe("-1 -1 22 22");
+    wrapper.unmount();
+  });
+
+  test("keeps gridTop the same at any cell size", async () => {
+    const saved = { ...LAYOUT };
+    // The SVG starts at the top of the container: a margin of 0.
+    LAYOUT.svgTop = 0;
+    LAYOUT.svgLeft = 0;
+    const offset = vi
+      .spyOn(window.HTMLElement.prototype, "offsetTop", "get")
+      .mockImplementation(function () {
+        return this.classList.contains("grid-plan-grid") ? 50 : 0;
+      });
+    try {
+      const wrapper = mountPlan({
+        config: { showTooltip: false, showGrid3d: false, gridMargin: 0 },
+      });
+      await wrapper.vm.$nextTick();
+      await wrapper.vm.$nextTick();
+      for (const scale of [30, 90]) {
+        LAYOUT.scale = scale;
+        await relayout(wrapper);
+        const [layout] = wrapper.emitted("layout").at(-1);
+        expect(layout).toEqual({ gridTop: 50, gridLeft: 0, cellSize: scale });
+      }
+      wrapper.unmount();
+    } finally {
+      offset.mockRestore();
+      Object.assign(LAYOUT, saved);
+    }
+  });
+});
+
 describe("item cursor", () => {
   const rectOf = (wrapper, id) =>
     wrapper.find(`rect.grid-plan-item[data-item-id="${id}"]`);

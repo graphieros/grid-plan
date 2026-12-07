@@ -14,6 +14,8 @@ const defaults = {
   grid3dPosition: "top" as const,
   gridFill: "#3A3A3A",
   gridHeight: 20,
+  /** CSS margin around the axis labels; null leaves room in grid units. */
+  gridMargin: null as number | string | null,
   gridHighlightColor: "#FFFFFF",
   gridStroke: "#1A1A1A",
   gridStrokeWidth: 0.02,

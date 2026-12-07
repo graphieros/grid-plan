@@ -676,9 +676,22 @@ function infoLabelWidth(item: GridPlanPlacedItem) {
 
 const LABEL_PADDING = 0.25;
 
+// gridMargin: a CSS margin around the axis labels that keeps its size at any
+// cell size, instead of the default margin in grid units. Null: the default.
+const fixedMargin = computed(() => {
+  const margin = props.config.gridMargin;
+  if (typeof margin === "number")
+    return Number.isFinite(margin) ? `${margin}px` : null;
+  return typeof margin === "string" && margin.trim() ? margin : null;
+});
+// A padding change resizes the SVG without changing its viewBox.
+watch(fixedMargin, updateSvgFrame, { flush: "post" });
+
 // Fixed so that placing, removing or renaming items does not rescale the grid.
 // It only grows when a label is wider than the grid and cannot fit anywhere.
+// With a fixed margin, the viewBox ends at the axis labels.
 const horizontalMargin = computed(() => {
+  if (fixedMargin.value) return 1;
   const widest = Math.max(coordinatesWidth.value, ...nameWidths.value.values());
   return Math.max(
     2,
@@ -698,6 +711,13 @@ function infoLabelX(item: GridPlanPlacedItem) {
 }
 
 const viewBoxRect = computed(() => {
+  if (fixedMargin.value)
+    return {
+      x: -1,
+      y: -1,
+      width: width.value + 2,
+      height: height.value + 2,
+    };
   const horizontal = horizontalMargin.value;
   const top =
     Math.max(2, props.config.handleSize / 2 + 0.25) +
@@ -828,6 +848,7 @@ function getItemFill(item: GridPlanPlacedItem) {
       position: 'relative',
       overflowX: 'hidden',
       resize: 'horizontal',
+      ...(fixedMargin && { padding: fixedMargin, boxSizing: 'border-box' }),
     }"
     class="grid-plan-grid"
     ref="gridContainer"
@@ -846,6 +867,8 @@ function getItemFill(item: GridPlanPlacedItem) {
         letterSpacing: 'normal',
         wordSpacing: 'normal',
         width: '100%',
+        // Inline, the SVG leaves a line gap below it, outside the margin.
+        ...(fixedMargin && { display: 'block' }),
       }"
     >
       <!-- GRID COORDINATES -->
