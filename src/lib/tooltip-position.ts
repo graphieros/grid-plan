@@ -23,7 +23,9 @@ const overlaps = (a: TooltipAnchor, b: TooltipAnchor) =>
 // tooltip would cover, keeping the same gap from the obstacle as from the
 // anchor. Only the tooltip's own box counts: an obstacle that reaches into the
 // gap but not the tooltip (a delete button flush with the item's edge) does
-// not move it. The tooltip stays centered on the original anchor.
+// not move it. An arrow of `arrow` pixels, drawn in the gap next to the
+// tooltip, counts as part of it. The tooltip stays centered on the original
+// anchor.
 function clearAnchor(
   side: GridPlanTooltipPosition,
   anchor: TooltipAnchor,
@@ -31,6 +33,7 @@ function clearAnchor(
   size: TooltipSize,
   gap: number,
   obstacles: TooltipAnchor[],
+  arrow: number,
 ) {
   const a = { ...anchor };
   const box = (): TooltipAnchor => {
@@ -43,16 +46,28 @@ function clearAnchor(
       bottom: center.y + size.height / 2,
     };
     if (side === "top")
-      return { ...x, top: a.top - gap - size.height, bottom: a.top - gap };
+      return {
+        ...x,
+        top: a.top - gap - size.height,
+        bottom: a.top - gap + arrow,
+      };
     if (side === "bottom")
       return {
         ...x,
-        top: a.bottom + gap,
+        top: a.bottom + gap - arrow,
         bottom: a.bottom + gap + size.height,
       };
     if (side === "left")
-      return { ...y, left: a.left - gap - size.width, right: a.left - gap };
-    return { ...y, left: a.right + gap, right: a.right + gap + size.width };
+      return {
+        ...y,
+        left: a.left - gap - size.width,
+        right: a.left - gap + arrow,
+      };
+    return {
+      ...y,
+      left: a.right + gap - arrow,
+      right: a.right + gap + size.width,
+    };
   };
   // Each pass clears at least one more obstacle, so this terminates.
   for (let pass = 0; pass < obstacles.length; pass += 1) {
@@ -78,6 +93,7 @@ export function positionTooltip(
   gap = 10,
   padding = 8,
   obstacles: TooltipAnchor[] = [],
+  arrow = 0,
 ) {
   const cx = (anchor.left + anchor.right) / 2;
   const cy = (anchor.top + anchor.bottom) / 2;
@@ -102,6 +118,7 @@ export function positionTooltip(
       { ...size, width: across.width },
       gap,
       obstacles,
+      arrow,
     ),
     bottom: clearAnchor(
       "bottom",
@@ -110,6 +127,7 @@ export function positionTooltip(
       { ...size, width: across.width },
       gap,
       obstacles,
+      arrow,
     ),
     left: clearAnchor(
       "left",
@@ -118,6 +136,7 @@ export function positionTooltip(
       { ...size, height: across.height },
       gap,
       obstacles,
+      arrow,
     ),
     right: clearAnchor(
       "right",
@@ -126,6 +145,7 @@ export function positionTooltip(
       { ...size, height: across.height },
       gap,
       obstacles,
+      arrow,
     ),
   };
   const rooms = {

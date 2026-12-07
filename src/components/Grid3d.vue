@@ -58,7 +58,7 @@ import type {
   GridPlanPointerEvent,
   GridPlanTexture,
 } from "../types";
-import { isPlacedItem } from "../types";
+import { isDeletable, isLocked, isPlacedItem } from "../types";
 import { useItemKeyboard } from "../composables/useItemKeyboard";
 import ItemTooltip from "./ItemTooltip.vue";
 import { convertColorToHex } from "../lib";
@@ -76,7 +76,7 @@ const props = withDefaults(defineProps<GridViewProps>(), {
 });
 const slots = defineSlots<GridViewSlots>();
 const activeEntity = computed<GridPlanSelection>(() =>
-  props.readonly ? {} : props.activeEntity,
+  props.readonly || isLocked(props.activeEntity) ? {} : props.activeEntity,
 );
 const {
   focusedItem,
@@ -88,6 +88,7 @@ const {
   readonly: () => props.readonly,
   select: (item) => emit("selectItem", item),
   unselect: () => emit("unselect"),
+  click: (item) => emit("itemClick", item),
 });
 
 const width = computed(() => props.config.gridWidth);
@@ -208,7 +209,7 @@ let gridHelper: LineSegments | null = null;
 let hoverLabel: CSS2DObject | null = null;
 let hoverCell: Group | null = null;
 
-const { gridCoordinates, axisSpans, itemCoordinates } = useGridCoordinates(
+const { axisSpans, cellCoordinates, itemCoordinates } = useGridCoordinates(
   () => props.config,
 );
 
@@ -604,7 +605,7 @@ const renderItems = () => {
         );
         scene.add(label);
 
-        if (!props.readonly) {
+        if (!props.readonly && isDeletable(item)) {
           const button = document.createElement("button");
           button.type = "button";
           button.className = "grid-plan-grid-3d-delete";
@@ -634,7 +635,7 @@ const renderItems = () => {
           );
           button.addEventListener("click", (event) => {
             event.stopPropagation();
-            if (!props.readonly) emit("delete", item);
+            if (!props.readonly && isDeletable(item)) emit("delete", item);
           });
           container.value!.appendChild(button);
           deleteButton.value = button;
@@ -844,7 +845,7 @@ function showGridHover(cell: GridPlanPoint) {
 
   const element = document.createElement("div");
   element.className = "grid-plan-grid-3d-cell-coordinates";
-  element.textContent = `${gridCoordinates.value.abs[cell.x]}-${gridCoordinates.value.ord[cell.y]}`;
+  element.textContent = cellCoordinates(cell.x, cell.y);
   Object.assign(element.style, {
     color: props.config.tooltipColor,
     fontFamily: props.config.fontFamily,
@@ -915,7 +916,8 @@ function onPointerDown(event: PointerEvent) {
   const item =
     hit?.object.userData.item ??
     (hit?.object.userData.w ? hit.object.userData : null);
-  if (!item || props.readonly) return;
+  // Locked items are only clicked: finishPointer sends itemClick.
+  if (!item || props.readonly || isLocked(item)) return;
   const handle = hit.object.userData.handle;
   editPlane.constant = -(handle ? (item.depth ?? 1) : hit.point.y);
   const point = planeCoordinates();
@@ -965,7 +967,9 @@ function onPointerMove(event: PointerEvent) {
   const hit = hits[0];
   canvas.value!.style.cursor = hit?.object.userData.handle
     ? "nwse-resize"
-    : hit?.object.userData.w && !props.readonly
+    : hit?.object.userData.w &&
+        !props.readonly &&
+        !isLocked(hit.object.userData)
       ? "move"
       : "default";
   const hovered = hit?.object.userData.w
@@ -1005,17 +1009,23 @@ function finishPointer(
       )
     )
       emit("change", wasDrag.item);
-    else if (!moved && wasDrag.wasActive && !wasDrag.handle) emit("unselect");
+    else if (!moved && !wasDrag.handle) {
+      emit("itemClick", wasDrag.item);
+      if (wasDrag.wasActive) emit("unselect");
+    }
     return;
   }
-  if (cancelled || moved || props.readonly) return;
+  if (cancelled || moved) return;
   if (event.clientX === undefined || event.clientY === undefined) return;
   const hit = hitTest({ clientX: event.clientX, clientY: event.clientY })[0];
   const hitItem = hit?.object.userData;
   if (isPlacedItem(hitItem)) {
+    emit("itemClick", hitItem);
+    if (props.readonly || isLocked(hitItem)) return;
     if (hitItem.id === activeEntity.value?.id) emit("unselect");
     else emit("selectItem", hitItem);
-  } else if (hit?.object.userData.isFloor && !props.readonly) {
+  } else if (props.readonly) return;
+  else if (hit?.object.userData.isFloor) {
     const cell = {
       x: Math.floor(hit.point.x + width.value / 2),
       y: Math.floor(hit.point.z + height.value / 2),
@@ -1192,7 +1202,11 @@ watch(
           @change="changeDepth"
           style="width: 64px"
       /></label>
-      <button type="button" @click="emit('delete', activeEntity)">
+      <button
+        v-if="isDeletable(activeEntity)"
+        type="button"
+        @click="emit('delete', activeEntity)"
+      >
         Delete
       </button>
       <button type="button" @click="emit('unselect')">Unselect</button>

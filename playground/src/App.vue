@@ -24,6 +24,7 @@ const {
   saveItem,
   removeItem,
   selectItem,
+  clickItem,
   unselect,
   chooseType,
   selectType,
@@ -69,6 +70,7 @@ const {
           @select="selectItem"
           @unselect="unselect"
           @select-type="selectType"
+          @item-click="clickItem"
         />
         <div class="inspectors">
           <SelectionInspector :selected="selected" />

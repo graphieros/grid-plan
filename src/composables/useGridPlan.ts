@@ -20,6 +20,7 @@ import type {
   GridPlanPoint,
   GridPlanItem,
 } from "../types";
+import { isDeletable, isLocked } from "../types";
 
 export function useGridPlan(options: GridPlanOptions = {}) {
   const placedItems = computed(() => toValue(options.placedItems) ?? []);
@@ -59,9 +60,14 @@ export function useGridPlan(options: GridPlanOptions = {}) {
   );
   function syncSelection() {
     const id = entity.value.id;
-    if (id !== undefined)
-      entity.value = items.value.find((item) => item.id === id) ?? {};
+    if (id === undefined) return;
+    const item = items.value.find((item) => item.id === id);
+    // An item locked while selected loses the selection.
+    entity.value = item && !isLocked(item) ? item : {};
   }
+  // By default a type's fields replace the item's; itemStyleOverridesType
+  // lets the item's own fields (color, icon...) win instead.
+  const itemFirst = () => finalConfig.value.itemStyleOverridesType === true;
   function prepareItems() {
     items.value = placedItems.value.map((item) => {
       const details = availableTypes.value.find(
@@ -69,59 +75,57 @@ export function useGridPlan(options: GridPlanOptions = {}) {
       );
       const id = item.id ?? generatedIds.get(item) ?? createUid();
       generatedIds.set(item, id);
-      return { ...item, id, ...details } as GridPlanPlacedItem;
+      return (
+        itemFirst() ? { ...details, ...item, id } : { ...item, id, ...details }
+      ) as GridPlanPlacedItem;
     });
     syncSelection();
   }
 
   watch(placedItems, prepareItems, { deep: true });
-  watch(
-    availableTypes,
-    () => {
-      // A type edit refreshes existing records without reverting geometry or dropping
-      // items created through the editor. Removed type fields fall back to item props.
-      items.value = items.value.map((item) => {
-        const original = placedItems.value.find(
-          (source) => (source.id ?? generatedIds.get(source)) === item.id,
-        );
-        const previous = previousTypes.get(item.typeId);
-        const details = availableTypes.value.find(
-          (type) => type.typeId === item.typeId,
-        );
-        const base: GridPlanItem = { ...item };
-        for (const key of Object.keys(previous ?? {})) {
-          if (["id", "typeId", "x", "y", "w", "h"].includes(key)) continue;
-          if (original && Object.hasOwn(original, key))
-            base[key] = original[key];
-          else delete base[key];
-        }
-        const keepDepth =
-          item.depth !== undefined &&
-          (original?.depth !== undefined || item.depth !== previous?.depth);
-        return {
-          ...base,
-          ...details,
-          id: item.id,
-          x: item.x,
-          y: item.y,
-          w: item.w,
-          h: item.h,
-          ...(keepDepth ? { depth: item.depth } : {}),
-        } as GridPlanPlacedItem;
-      });
-      syncSelection();
-      activeType.value =
-        availableTypes.value.find(
-          (type) => type.typeId === activeType.value?.typeId,
-        ) ?? availableTypes.value[0];
-      previousTypes = new Map(
-        availableTypes.value.map((type) => [type.typeId, { ...type }]),
+  function refreshTypes() {
+    // A type edit refreshes existing records without reverting geometry or dropping
+    // items created through the editor. Removed type fields fall back to item props.
+    items.value = items.value.map((item) => {
+      const original = placedItems.value.find(
+        (source) => (source.id ?? generatedIds.get(source)) === item.id,
       );
-    },
-    { deep: true },
-  );
+      const previous = previousTypes.get(item.typeId);
+      const details = availableTypes.value.find(
+        (type) => type.typeId === item.typeId,
+      );
+      const base: GridPlanItem = { ...item };
+      for (const key of Object.keys(previous ?? {})) {
+        if (["id", "typeId", "x", "y", "w", "h"].includes(key)) continue;
+        if (original && Object.hasOwn(original, key)) base[key] = original[key];
+        else delete base[key];
+      }
+      const keepDepth =
+        item.depth !== undefined &&
+        (original?.depth !== undefined || item.depth !== previous?.depth);
+      return {
+        ...(itemFirst() ? { ...details, ...base } : { ...base, ...details }),
+        id: item.id,
+        x: item.x,
+        y: item.y,
+        w: item.w,
+        h: item.h,
+        ...(keepDepth ? { depth: item.depth } : {}),
+      } as GridPlanPlacedItem;
+    });
+    syncSelection();
+    activeType.value =
+      availableTypes.value.find(
+        (type) => type.typeId === activeType.value?.typeId,
+      ) ?? availableTypes.value[0];
+    previousTypes = new Map(
+      availableTypes.value.map((type) => [type.typeId, { ...type }]),
+    );
+  }
+  watch(availableTypes, refreshTypes, { deep: true });
 
   const finalConfig = computed(() => resolveConfig(config.value));
+  watch(itemFirst, refreshTypes);
   const { displayCoordinates } = useGridCoordinates(() => finalConfig.value);
 
   function recordChange(entity: GridPlanPlacedItem) {
@@ -140,7 +144,7 @@ export function useGridPlan(options: GridPlanOptions = {}) {
   function selectItem(item: GridPlanPlacedItem) {
     if (readonly.value) return;
     const current = items.value.find((candidate) => candidate.id === item.id);
-    if (!current) return;
+    if (!current || isLocked(current)) return;
     entity.value = current;
     emit("select", current);
   }
@@ -177,11 +181,17 @@ export function useGridPlan(options: GridPlanOptions = {}) {
   function deleteItem(item: GridPlanPlacedItem) {
     if (readonly.value) return;
     const current = items.value.find((candidate) => candidate.id === item.id);
-    if (!current) return;
+    if (!current || !isDeletable(current)) return;
     items.value = items.value.filter((candidate) => candidate.id !== item.id);
     if (entity.value.id === item.id) entity.value = {};
     if (hintedId.value === item.id) hintedId.value = null;
     emit("delete", current);
+  }
+
+  // Sent for read-only plans and locked items too.
+  function clickItem(item: GridPlanPlacedItem) {
+    const current = items.value.find((candidate) => candidate.id === item.id);
+    if (current) emit("itemClick", current);
   }
 
   function unselect() {
@@ -228,6 +238,7 @@ export function useGridPlan(options: GridPlanOptions = {}) {
     hintedItem,
     displayCoordinates,
     createItem: triggerAction,
+    clickItem,
     recordChange,
     on,
     deleteItem,

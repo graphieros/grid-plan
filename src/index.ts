@@ -5,7 +5,7 @@ import type { ComponentOptionsMixin, DefineComponent } from "vue";
 import type {
   GridPlanProps,
   GridPlanExpose,
-  GridPlanEvents,
+  GridPlanComponentEvents,
   GridPlanSlots,
 } from "./types";
 import type {
@@ -19,7 +19,9 @@ import type { VNodeChild } from "vue";
 // declarations from newer Vue versions include additional, incompatible generic
 // parameters. Props, events, slots and exposed methods share the source contracts.
 type EmitOptions = {
-  [K in keyof GridPlanEvents]: (...args: GridPlanEvents[K]) => void;
+  [K in keyof GridPlanComponentEvents]: (
+    ...args: GridPlanComponentEvents[K]
+  ) => void;
 };
 export type GridPlanComponent = DefineComponent<
   GridPlanProps,
@@ -36,6 +38,8 @@ export { defaultConfig, resolveConfig } from "./config";
 export type * from "./types";
 
 export { formatCoordinate, parseCoordinate } from "./lib/coordinates";
+export { icons, getIcon } from "./lib/grid-icon";
+export type { GridPlanIconName, GridPlanResolvedIcon } from "./lib/grid-icon";
 
 export { useGridPlan } from "./composables/useGridPlan";
 export type GridPlanControlComponent<Scope> = DefineComponent<

@@ -1,5 +1,6 @@
 import { computed, ref, watch } from "vue";
 import type { GridPlanPlacedItem, GridPlanSelection } from "../types";
+import { isLocked } from "../types";
 
 export function useItemKeyboard(options: {
   items: () => GridPlanPlacedItem[];
@@ -7,6 +8,8 @@ export function useItemKeyboard(options: {
   readonly: () => boolean;
   select: (item: GridPlanPlacedItem) => void;
   unselect: () => void;
+  /** Enter on an item, even locked or read-only. */
+  click: (item: GridPlanPlacedItem) => void;
 }) {
   const focusedId = ref<string | number>();
   const focusedItem = computed(
@@ -54,13 +57,11 @@ export function useItemKeyboard(options: {
             : items.length - 1
           : (index + direction + items.length) % items.length;
       focusedId.value = items[next].id;
-    } else if (
-      !options.readonly() &&
-      event.key === "Enter" &&
-      focusedItem.value
-    ) {
+    } else if (event.key === "Enter" && focusedItem.value) {
       event.preventDefault();
-      options.select(focusedItem.value);
+      const item = focusedItem.value;
+      options.click(item);
+      if (!options.readonly() && !isLocked(item)) options.select(item);
     } else if (!options.readonly() && event.key === "Escape") {
       event.preventDefault();
       clearKeyboardFocus();

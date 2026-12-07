@@ -43,6 +43,7 @@ const emit = defineEmits<{
   select: [item: GridPlanPlacedItem];
   unselect: [];
   selectType: [type: GridPlanItemType];
+  itemClick: [item: GridPlanPlacedItem];
 }>();
 const plan = useGridPlan({
   placedItems: () => props.items,
@@ -139,6 +140,7 @@ defineExpose({
         @select="emit('select', $event)"
         @unselect="emit('unselect')"
         @select-type="emit('selectType', $event)"
+        @item-click="emit('itemClick', $event)"
       >
         <template v-if="showCustomTooltip" #tooltip="scope">
           <pre

@@ -10,8 +10,9 @@ import type {
   GridPlanPoint,
   GridPlanResizeHandle,
   GridPlanPointerEvent,
+  GridPlanLayout,
 } from "../types";
-import { isPlacedItem } from "../types";
+import { isDeletable, isLocked, isPlacedItem } from "../types";
 import { useItemKeyboard } from "../composables/useItemKeyboard";
 import ItemTooltip from "./ItemTooltip.vue";
 import { resolveGridIcon } from "../lib/grid-icon";
@@ -29,8 +30,14 @@ const slots = defineSlots<GridViewSlots>();
 const emit = defineEmits<GridViewEvents>();
 
 function selectItem(item: GridPlanPlacedItem) {
-  if (props.readonly) return;
+  if (props.readonly || isLocked(item)) return;
   emit("selectItem", item);
+}
+
+// A click on an item that isn't selected: itemClick always, then select.
+function clickItem(item: GridPlanPlacedItem) {
+  emit("itemClick", item);
+  selectItem(item);
 }
 
 function triggerAction(rect: GridPlanPoint) {
@@ -75,9 +82,8 @@ function convertElementsToIndividualWalls(element: GridPlanPlacedItem[]) {
   return walls;
 }
 
-const { gridCoordinates, axisSpans, itemCoordinates } = useGridCoordinates(
-  () => props.config,
-);
+const { gridCoordinates, axisSpans, cellCoordinates, itemCoordinates } =
+  useGridCoordinates(() => props.config);
 
 // Keep all four borders in the same order and use one SVG cell template.
 // Neighboring units that share a label form one cell, labelled once.
@@ -123,7 +129,7 @@ const walls = computed(() =>
 );
 
 const entity = computed<GridPlanSelection>(() =>
-  props.readonly ? {} : props.activeEntity,
+  props.readonly || isLocked(props.activeEntity) ? {} : props.activeEntity,
 );
 const { focusedItem, clearKeyboardFocus, onKeyDown } = useItemKeyboard({
   items: () => props.items,
@@ -131,6 +137,7 @@ const { focusedItem, clearKeyboardFocus, onKeyDown } = useItemKeyboard({
   readonly: () => props.readonly,
   select: selectItem,
   unselect,
+  click: (item) => emit("itemClick", item),
 });
 
 const inactiveItems = computed(() =>
@@ -175,7 +182,10 @@ function startMove(event: GridPlanPointerEvent) {
 }
 
 function clickActive() {
-  if (!suppressClick) unselect();
+  if (!suppressClick && isPlacedItem(entity.value)) {
+    emit("itemClick", entity.value);
+    unselect();
+  }
   suppressClick = false;
 }
 
@@ -351,7 +361,8 @@ const deleteButtonPosition = computed(() => {
 });
 
 function deleteEntity() {
-  if (isPlacedItem(entity.value)) emit("delete", entity.value);
+  if (isPlacedItem(entity.value) && isDeletable(entity.value))
+    emit("delete", entity.value);
 }
 
 const hoveredItem = ref<GridPlanPlacedItem | null>(null);
@@ -470,18 +481,22 @@ const nameWidths = ref(new Map<string, number>());
 const coordinatesWidth = ref(0);
 const labelContent = computed(() => {
   const names = [...new Set(props.items.map((item) => item.description ?? ""))];
-  const abs =
-    [...gridCoordinates.value.abs].sort(
-      (a, b) => String(b).length - String(a).length,
-    )[0] ?? "";
-  const ord =
-    [...gridCoordinates.value.ord].sort(
-      (a, b) => String(b).length - String(a).length,
-    )[0] ?? "";
+  // The longest label on each axis gives the widest coordinates label.
+  const longest = (labels: (string | number)[]) =>
+    labels.reduce<number>(
+      (best, label, i) =>
+        String(label).length > String(labels[best]).length ? i : best,
+      0,
+    );
+  const cell = cellCoordinates(
+    longest(gridCoordinates.value.abs),
+    longest(gridCoordinates.value.ord),
+  );
+  const separator = props.config.coordinatesRangeSeparator ?? ", ";
   return {
     names: names.map((text) => ({ text, size: itemNameFontSizeRatio.value })),
     coordinates: {
-      text: `${abs}-${ord}, ${abs}-${ord}`,
+      text: `${cell}${separator}${cell}`,
       size: itemCoordinatesFontSizeRatio.value,
     },
   };
@@ -552,6 +567,7 @@ function updateSvgFrame() {
   const height = inner.height / k.y;
   if (!k.x || !k.y || !width || !height || !box.width || !box.height) {
     svgFrame.value = null;
+    emitLayout(container, null);
     return;
   }
   // The root SVG uses the default preserveAspectRatio: xMidYMid meet.
@@ -572,6 +588,7 @@ function updateSvgFrame() {
     sx: scale,
     sy: scale,
   };
+  emitLayout(container, next);
   const previous = svgFrame.value;
   if (
     !previous ||
@@ -580,6 +597,39 @@ function updateSvgFrame() {
     )
   )
     svgFrame.value = next;
+}
+
+// Where the axis label row and column start in the GridPlan root (the
+// container's offset parent), for apps that align their own UI with them.
+let lastLayout: GridPlanLayout | null = null;
+function emitLayout(
+  container: HTMLElement,
+  frame: { x: number; y: number; sx: number; sy: number } | null,
+) {
+  const next = frame && {
+    gridTop:
+      container.offsetTop +
+      container.clientTop -
+      container.scrollTop +
+      frame.y -
+      frame.sy,
+    gridLeft:
+      container.offsetLeft +
+      container.clientLeft -
+      container.scrollLeft +
+      frame.x -
+      frame.sx,
+    cellSize: frame.sx,
+  };
+  const same =
+    next && lastLayout
+      ? (Object.keys(next) as (keyof GridPlanLayout)[]).every(
+          (key) => Math.abs(next[key] - lastLayout![key]) <= 0.01,
+        )
+      : next === lastLayout;
+  if (same) return;
+  lastLayout = next;
+  emit("layout", next);
 }
 
 /** Absolutely positions a box of `size` user units at (x, y). */
@@ -627,7 +677,13 @@ const htmlLayer = computed(() => {
     }
   const button = deleteButtonPosition.value;
   const selected = entity.value;
-  if (slots.deleteIcon && button && !props.readonly && isPlacedItem(selected))
+  if (
+    slots.deleteIcon &&
+    button &&
+    !props.readonly &&
+    isPlacedItem(selected) &&
+    isDeletable(selected)
+  )
     entries.push({
       key: "delete",
       deleteItem: selected,
@@ -651,6 +707,9 @@ onMounted(() => {
   });
   resizeObserver.observe(gridContainer.value);
   if (SVG.value) resizeObserver.observe(SVG.value);
+  // Content above the grid (3D view, slots) moves it inside the root.
+  const root = gridContainer.value.offsetParent;
+  if (root) resizeObserver.observe(root);
 });
 onBeforeUnmount(() => {
   document.removeEventListener("transitionend", remeasure, true);
@@ -759,7 +818,7 @@ function inCrosshair(cell: GridPlanPoint) {
 
 const highlightedCoordinates = computed(() => {
   if (!hoveredRect.value) return "";
-  return `${gridCoordinates.value.abs[hoveredRect.value.x]}-${gridCoordinates.value.ord[hoveredRect.value.y]}`;
+  return cellCoordinates(hoveredRect.value.x, hoveredRect.value.y);
 });
 
 const highlightedTooltipPosition = computed(() => {
@@ -835,6 +894,9 @@ function getItemFill(item: GridPlanPlacedItem) {
       :style="{
         overflow: 'visible',
         fontFamily: config.fontFamily,
+        // Scaled SVG text must not inherit the page's spacing.
+        letterSpacing: 'normal',
+        wordSpacing: 'normal',
         width: '100%',
       }"
     >
@@ -927,7 +989,7 @@ function getItemFill(item: GridPlanPlacedItem) {
           hoveredRect = null;
         "
         @mouseleave="hoveredItem = null"
-        @click="selectItem(placedItem)"
+        @click="clickItem(placedItem)"
         :style="`opacity:${entity.id !== undefined ? (entity.id === placedItem.id ? '1' : config.nonSelectedOpacity) : '1'}`"
       />
 
@@ -1129,7 +1191,7 @@ function getItemFill(item: GridPlanPlacedItem) {
 
       <!-- BUTTONS -->
       <g
-        v-if="!readonly && entity.x !== undefined && deleteButtonPosition"
+        v-if="!readonly && isDeletable(entity) && deleteButtonPosition"
         class="grid-plan-delete-control"
         ref="deleteControl"
         :data-position="deleteButtonPosition.side"

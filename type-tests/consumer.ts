@@ -7,11 +7,17 @@ import {
   resolveConfig,
   formatCoordinate,
   parseCoordinate,
+  icons,
+  getIcon,
 } from "grid-plan";
 import { Grid3d } from "grid-plan/3d";
 import type { GridPlanProps, GridPlanRenderer3d } from "grid-plan";
 import type {
   GridPlanAxisFormatter,
+  GridPlanCoordinatesFormatter,
+  GridPlanIconName,
+  GridPlanLayout,
+  GridPlanResolvedIcon,
   GridPlanConfig,
   GridPlanTheme,
   GridPlanItem,
@@ -51,7 +57,36 @@ const props: Instance["$props"] = {
   onChange(item) {
     const width: number = item.w;
   },
+  onItemClick(item) {
+    const id: string | number = item.id;
+  },
+  onLayout(layout) {
+    const top: number | undefined = layout?.gridTop;
+  },
 };
+const lockedItem: GridPlanItem = {
+  typeId: 1,
+  locked: true,
+  deletable: false,
+};
+// @ts-expect-error locked is a boolean
+const badLocked: GridPlanItem = { typeId: 1, locked: "yes" };
+const iconName: GridPlanIconName = "server";
+// @ts-expect-error unknown icon names are rejected
+const badIconName: GridPlanIconName = "spaceship";
+const iconPathsOut: readonly string[] = icons.server.paths;
+const resolvedIcon: GridPlanResolvedIcon | null = getIcon(iconName);
+const layoutValue: GridPlanLayout = { gridTop: 1, gridLeft: 2, cellSize: 3 };
+const compact: GridPlanCoordinatesFormatter = (x, y) => `${x}${y}`;
+const optionsConfig: GridPlanConfig = {
+  coordinatesFormatter: compact,
+  coordinatesRangeSeparator: " – ",
+  tooltipArrow: true,
+  tooltipArrowSize: "0.5rem",
+  itemStyleOverridesType: true,
+};
+// @ts-expect-error coordinatesFormatter receives two strings
+const badCompact: GridPlanConfig = { coordinatesFormatter: (x: number) => "" };
 const defaults: number = defaultConfig.gridWidth;
 declare const instance: Instance;
 const exposed: GridPlanExpose = instance;

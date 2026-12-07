@@ -574,6 +574,51 @@ describe("3D editor interactions", () => {
       expect(wrapper.emitted("change")).toBeUndefined();
     },
   );
+  test.each([false, true])(
+    "sends itemClick for every click on an item (readonly: %s)",
+    async (readonly) => {
+      setup(readonly);
+      await pointer("pointerdown", 0, 1, 0);
+      await pointer("pointerup", 0, 1, 0);
+      expect(wrapper.emitted("itemClick")).toHaveLength(1);
+      expect(wrapper.emitted("itemClick")[0][0]).toMatchObject({ id: "a" });
+      // No click after a drag.
+      await pointer("pointerdown", 0, 1, 0);
+      await pointer("pointermove", 2, 1, 0);
+      await pointer("pointerup", 2, 1, 0);
+      expect(wrapper.emitted("itemClick")).toHaveLength(1);
+    },
+  );
+  test("locked items are clicked, never selected, moved or deleted", async () => {
+    const item = setup(false, {}, { locked: true });
+    expect(wrapper.find(".grid-plan-3d-toolbar").exists()).toBe(false);
+    expect(wrapper.find(".grid-plan-grid-3d-delete").exists()).toBe(false);
+    await pointer("pointerdown", 0, 1, 0);
+    await pointer("pointermove", 2, 1, 0);
+    await pointer("pointerup", 2, 1, 0);
+    expect(item.x).toBe(9);
+    expect(wrapper.emitted("change")).toBeUndefined();
+    await pointer("pointerdown", 0, 1, 0);
+    await pointer("pointerup", 0, 1, 0);
+    expect(wrapper.emitted("itemClick")).toHaveLength(1);
+    expect(wrapper.emitted("selectItem")).toBeUndefined();
+    expect(wrapper.emitted("unselect")).toBeUndefined();
+    const container = wrapper.find(".grid-plan-grid-3d");
+    await container.trigger("keydown", { key: "ArrowRight" });
+    await container.trigger("keydown", { key: "Enter" });
+    expect(wrapper.emitted("itemClick")).toHaveLength(2);
+    expect(wrapper.emitted("selectItem")).toBeUndefined();
+  });
+  test("items with deletable: false have no delete controls", async () => {
+    setup(false, {}, { deletable: false });
+    expect(wrapper.find(".grid-plan-3d-toolbar").exists()).toBe(true);
+    expect(wrapper.find(".grid-plan-grid-3d-delete").exists()).toBe(false);
+    expect(
+      wrapper
+        .findAll(".grid-plan-3d-toolbar button")
+        .map((button) => button.text()),
+    ).toEqual(["Unselect"]);
+  });
   test("moves items with pointer capture and emits a single committed change", async () => {
     const item = setup();
     await pointer("pointerdown", 0, 1, 0);

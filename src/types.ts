@@ -5,6 +5,7 @@ export type {
   GridPlanResolvedConfig,
   GridPlanCoordinateType,
   GridPlanAxisFormatter,
+  GridPlanCoordinatesFormatter,
   GridPlanTooltipPosition,
   GridPlanTheme,
 } from "./config";
@@ -46,6 +47,13 @@ export interface GridPlanItem extends Coordinates, ItemSize {
   icon?: GridPlanIcon;
   iconColor?: string;
   texture?: GridPlanTexture;
+  /**
+   * Can't be selected, moved, resized or deleted, by pointer or keyboard. It
+   * still gets keyboard focus, hover, its tooltip, hints and `itemClick`.
+   */
+  locked?: boolean;
+  /** When false, the item has no delete control and can't be deleted. */
+  deletable?: boolean;
   [key: string]: unknown;
 }
 export type GridPlanFootprint = { x: number; y: number; w: number; h: number };
@@ -145,6 +153,13 @@ export type GridPlanEvents = {
   unselect: [];
   created: [item: GridPlanPlacedItem];
   selectType: [type: GridPlanItemType];
+  /** Every click or Enter on an item, locked or read-only included. */
+  itemClick: [item: GridPlanPlacedItem];
+};
+/** Events of the GridPlan component: the controller's, plus layout. */
+export type GridPlanComponentEvents = GridPlanEvents & {
+  /** Position of the 2D grid, when it changes; null while not laid out. */
+  layout: [layout: GridPlanLayout | null];
 };
 export type GridViewEvents = {
   change: [item: GridPlanPlacedItem];
@@ -154,7 +169,18 @@ export type GridViewEvents = {
   unselect: [];
   hoverSquare: [point: GridPlanPoint];
   hoverItem: [item: GridPlanPlacedItem];
+  itemClick: [item: GridPlanPlacedItem];
+  layout: [layout: GridPlanLayout | null];
 };
+/** Position of the 2D grid in the GridPlan root, in CSS pixels. */
+export interface GridPlanLayout {
+  /** From the top of the component to the top of the axis label row. */
+  gridTop: number;
+  /** From the left of the component to the left of the axis label column. */
+  gridLeft: number;
+  /** Size of one grid unit. */
+  cellSize: number;
+}
 export type GridPlanPoint = { x: number; y: number };
 export type GridPlanResizeHandle =
   "top-left" | "top-right" | "bottom-left" | "bottom-right";
@@ -214,5 +240,16 @@ export function isPlacedItem(value: unknown): value is GridPlanPlacedItem {
     typeof item.y === "number" &&
     typeof item.w === "number" &&
     typeof item.h === "number"
+  );
+}
+
+export function isLocked(item: unknown) {
+  return !!item && (item as GridPlanItem).locked === true;
+}
+
+/** Locked items can't be deleted either. */
+export function isDeletable(item: unknown) {
+  return (
+    !!item && !isLocked(item) && (item as GridPlanItem).deletable !== false
   );
 }

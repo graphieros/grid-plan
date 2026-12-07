@@ -75,7 +75,7 @@ describe("optional item tooltip", () => {
       },
       slots: { default: "<span>Custom content</span>" },
     });
-    const style = wrapper.element.style;
+    const style = wrapper.find(".grid-plan-tooltip").element.style;
     expect(style.color).toBe("rgb(170, 187, 204)");
     expect(style.backgroundColor).toBe("rgb(17, 34, 51)");
     expect(style.borderRadius).toBe("12px");
@@ -121,20 +121,32 @@ describe("optional item tooltip", () => {
         config: { tooltipWidth: 160, tooltipMaxWidth: 420 },
       },
     });
-    Object.defineProperty(wrapper.element, "offsetWidth", {
-      get() {
-        return parseFloat(this.style.width);
+    Object.defineProperty(
+      wrapper.find(".grid-plan-tooltip").element,
+      "offsetWidth",
+      {
+        get() {
+          return parseFloat(this.style.width);
+        },
       },
-    });
-    Object.defineProperty(wrapper.element, "offsetHeight", { value: 60 });
+    );
+    Object.defineProperty(
+      wrapper.find(".grid-plan-tooltip").element,
+      "offsetHeight",
+      { value: 60 },
+    );
     await wrapper.setProps({ coordinates: "A-1" });
-    expect(wrapper.element.style.left).toBe("220px");
+    expect(wrapper.find(".grid-plan-tooltip").element.style.left).toBe("220px");
     await wrapper.setProps({
       config: { tooltipWidth: 400, tooltipMaxWidth: 420 },
     });
-    expect(wrapper.element.style.left).toBe("100px");
-    expect(wrapper.attributes("data-side")).toBe("top");
-    expect(wrapper.attributes("data-position")).toBe("top");
+    expect(wrapper.find(".grid-plan-tooltip").element.style.left).toBe("100px");
+    expect(wrapper.find(".grid-plan-tooltip").attributes("data-side")).toBe(
+      "top",
+    );
+    expect(wrapper.find(".grid-plan-tooltip").attributes("data-position")).toBe(
+      "top",
+    );
     wrapper.unmount();
   });
   test("converts client rects to the container's pixels under an ancestor scale", async () => {
@@ -157,16 +169,26 @@ describe("optional item tooltip", () => {
         config: { tooltipWidth: 160 },
       },
     });
-    Object.defineProperty(wrapper.element, "offsetWidth", {
-      get() {
-        return parseFloat(this.style.width);
+    Object.defineProperty(
+      wrapper.find(".grid-plan-tooltip").element,
+      "offsetWidth",
+      {
+        get() {
+          return parseFloat(this.style.width);
+        },
       },
-    });
-    Object.defineProperty(wrapper.element, "offsetHeight", { value: 60 });
+    );
+    Object.defineProperty(
+      wrapper.find(".grid-plan-tooltip").element,
+      "offsetHeight",
+      { value: 60 },
+    );
     await wrapper.setProps({ coordinates: "A-1" });
-    expect(wrapper.attributes("data-side")).toBe("top");
-    expect(wrapper.element.style.left).toBe("220px");
-    expect(wrapper.element.style.top).toBe("80px");
+    expect(wrapper.find(".grid-plan-tooltip").attributes("data-side")).toBe(
+      "top",
+    );
+    expect(wrapper.find(".grid-plan-tooltip").element.style.left).toBe("220px");
+    expect(wrapper.find(".grid-plan-tooltip").element.style.top).toBe("80px");
     wrapper.unmount();
   });
 
@@ -189,17 +211,25 @@ describe("optional item tooltip", () => {
           config: { tooltipWidth: 160, ...config },
         },
       });
-      Object.defineProperty(wrapper.element, "offsetWidth", {
-        get() {
-          return parseFloat(this.style.width);
+      Object.defineProperty(
+        wrapper.find(".grid-plan-tooltip").element,
+        "offsetWidth",
+        {
+          get() {
+            return parseFloat(this.style.width);
+          },
         },
-      });
-      Object.defineProperty(wrapper.element, "offsetHeight", { value: 60 });
+      );
+      Object.defineProperty(
+        wrapper.find(".grid-plan-tooltip").element,
+        "offsetHeight",
+        { value: 60 },
+      );
       await wrapper.setProps({ coordinates: "A-1" });
       const result = {
-        side: wrapper.attributes("data-side"),
-        left: parseFloat(wrapper.element.style.left),
-        top: parseFloat(wrapper.element.style.top),
+        side: wrapper.find(".grid-plan-tooltip").attributes("data-side"),
+        left: parseFloat(wrapper.find(".grid-plan-tooltip").element.style.left),
+        top: parseFloat(wrapper.find(".grid-plan-tooltip").element.style.top),
       };
       wrapper.unmount();
       return result;
@@ -267,16 +297,30 @@ describe("optional item tooltip", () => {
         config: { tooltipWidth: 160 },
       },
     });
-    Object.defineProperty(wrapper.element, "offsetWidth", {
-      get() {
-        return parseFloat(this.style.width);
+    Object.defineProperty(
+      wrapper.find(".grid-plan-tooltip").element,
+      "offsetWidth",
+      {
+        get() {
+          return parseFloat(this.style.width);
+        },
       },
-    });
-    Object.defineProperty(wrapper.element, "offsetHeight", { value: 60 });
+    );
+    Object.defineProperty(
+      wrapper.find(".grid-plan-tooltip").element,
+      "offsetHeight",
+      { value: 60 },
+    );
     await wrapper.setProps({ coordinates: "A-1" });
-    expect(wrapper.attributes("data-side")).toBe("top");
-    expect(parseFloat(wrapper.element.style.left)).toBeCloseTo(220);
-    expect(parseFloat(wrapper.element.style.top)).toBeCloseTo(80);
+    expect(wrapper.find(".grid-plan-tooltip").attributes("data-side")).toBe(
+      "top",
+    );
+    expect(
+      parseFloat(wrapper.find(".grid-plan-tooltip").element.style.left),
+    ).toBeCloseTo(220);
+    expect(
+      parseFloat(wrapper.find(".grid-plan-tooltip").element.style.top),
+    ).toBeCloseTo(80);
     wrapper.unmount();
   });
 
@@ -298,20 +342,30 @@ describe("optional item tooltip", () => {
         config: { tooltipWidth: 160 },
       },
     });
-    Object.defineProperty(wrapper.element, "offsetWidth", {
-      get() {
-        return parseFloat(this.style.width);
+    Object.defineProperty(
+      wrapper.find(".grid-plan-tooltip").element,
+      "offsetWidth",
+      {
+        get() {
+          return parseFloat(this.style.width);
+        },
       },
-    });
-    Object.defineProperty(wrapper.element, "offsetHeight", { value: 60 });
+    );
+    Object.defineProperty(
+      wrapper.find(".grid-plan-tooltip").element,
+      "offsetHeight",
+      { value: 60 },
+    );
     await wrapper.setProps({ coordinates: "A-1" });
-    expect(wrapper.element.style.top).toBe("80px");
+    expect(wrapper.find(".grid-plan-tooltip").element.style.top).toBe("80px");
     // A button just above the item's right corner, in client coordinates.
     obstacles.push({ left: 420, right: 442, top: 170, bottom: 192 });
     await wrapper.setProps({ coordinates: "A-2" });
-    expect(wrapper.attributes("data-side")).toBe("top");
-    expect(wrapper.element.style.top).toBe("50px");
-    expect(wrapper.element.style.left).toBe("220px");
+    expect(wrapper.find(".grid-plan-tooltip").attributes("data-side")).toBe(
+      "top",
+    );
+    expect(wrapper.find(".grid-plan-tooltip").element.style.top).toBe("50px");
+    expect(wrapper.find(".grid-plan-tooltip").element.style.left).toBe("220px");
     wrapper.unmount();
   });
   test("forwards the full item on readonly hover and allows selection only when editable", async () => {
@@ -405,22 +459,173 @@ describe("optional item tooltip", () => {
         getAnchor: () => ({ left: 250, right: 350, top: 60, bottom: 100 }),
       },
     });
-    Object.defineProperty(wrapper.element, "offsetWidth", { value: 100 });
-    Object.defineProperty(wrapper.element, "offsetHeight", { value: 50 });
+    Object.defineProperty(
+      wrapper.find(".grid-plan-tooltip").element,
+      "offsetWidth",
+      { value: 100 },
+    );
+    Object.defineProperty(
+      wrapper.find(".grid-plan-tooltip").element,
+      "offsetHeight",
+      { value: 50 },
+    );
     await wrapper.setProps({ preferred: "bottom" });
-    expect(wrapper.attributes("data-side")).toBe("bottom");
-    expect(wrapper.attributes("data-position")).toBe("bottom");
-    expect(wrapper.element.style.left).toBe("150px");
-    expect(wrapper.element.style.top).toBe("60px");
-    expect(wrapper.attributes("role")).toBe("tooltip");
+    expect(wrapper.find(".grid-plan-tooltip").attributes("data-side")).toBe(
+      "bottom",
+    );
+    expect(wrapper.find(".grid-plan-tooltip").attributes("data-position")).toBe(
+      "bottom",
+    );
+    expect(wrapper.find(".grid-plan-tooltip").element.style.left).toBe("150px");
+    expect(wrapper.find(".grid-plan-tooltip").element.style.top).toBe("60px");
+    expect(wrapper.find(".grid-plan-tooltip").attributes("role")).toBe(
+      "tooltip",
+    );
     await wrapper.setProps({
       getAnchor: () => ({ left: 250, right: 350, top: 290, bottom: 330 }),
       preferred: "bottom",
     });
-    expect(wrapper.attributes("data-side")).toBe("top");
-    expect(wrapper.attributes("data-position")).toBe("top");
-    expect(wrapper.element.style.top).toBe("180px");
+    expect(wrapper.find(".grid-plan-tooltip").attributes("data-side")).toBe(
+      "top",
+    );
+    expect(wrapper.find(".grid-plan-tooltip").attributes("data-position")).toBe(
+      "top",
+    );
+    expect(wrapper.find(".grid-plan-tooltip").element.style.top).toBe("180px");
     wrapper.unmount();
     expect(cancelAnimationFrame).toHaveBeenCalled();
+  });
+});
+
+describe("tooltip arrow", () => {
+  // 160x60 tooltip; item at (250, 150)-(350, 180) in a 600x400 container.
+  async function place(config, { arrowWidth } = {}) {
+    const container = document.createElement("div");
+    container.getBoundingClientRect = () => ({
+      left: 0,
+      top: 0,
+      width: 600,
+      height: 400,
+    });
+    const wrapper = mount(ItemTooltip, {
+      props: {
+        item: { description: "Server" },
+        container,
+        getAnchor: () => ({ left: 250, right: 350, top: 150, bottom: 180 }),
+        preferred: config.tooltipPosition,
+        config: { tooltipWidth: 160, ...config },
+      },
+    });
+    const tip = wrapper.find(".grid-plan-tooltip").element;
+    Object.defineProperty(tip, "offsetWidth", {
+      get() {
+        return parseFloat(this.style.width);
+      },
+    });
+    Object.defineProperty(tip, "offsetHeight", { value: 60 });
+    const arrow = wrapper.find(".grid-plan-tooltip-arrow");
+    // Emulates a browser resolving a CSS length such as 1rem.
+    if (arrow.exists() && arrowWidth)
+      Object.defineProperty(arrow.element, "offsetWidth", {
+        get() {
+          return this.style.width === config.tooltipArrowSize ? arrowWidth : 0;
+        },
+      });
+    await wrapper.setProps({ coordinates: "A-1" });
+    return { wrapper, tip, arrow };
+  }
+
+  test("is not drawn by default", async () => {
+    const { wrapper, tip } = await place({});
+    expect(wrapper.find(".grid-plan-tooltip-arrow").exists()).toBe(false);
+    expect(tip.style.top).toBe("80px");
+    wrapper.unmount();
+  });
+
+  test.each([
+    // side, tooltip position, arrow box, clip path
+    [
+      "top",
+      { left: 220, top: 72 },
+      { left: 292, top: 132, width: 16, height: 8 },
+      "polygon(0% 0%, 100% 0%, 50% 100%)",
+    ],
+    [
+      "bottom",
+      { left: 220, top: 198 },
+      { left: 292, top: 190, width: 16, height: 8 },
+      "polygon(50% 0%, 100% 100%, 0% 100%)",
+    ],
+    [
+      "left",
+      { left: 72, top: 135 },
+      { left: 232, top: 157, width: 8, height: 16 },
+      "polygon(0% 0%, 100% 50%, 0% 100%)",
+    ],
+    [
+      "right",
+      { left: 368, top: 135 },
+      { left: 360, top: 157, width: 8, height: 16 },
+      "polygon(100% 0%, 100% 100%, 0% 50%)",
+    ],
+  ])(
+    "points at the item from a %s tooltip, outside the scrolling box",
+    async (side, position, box, clipPath) => {
+      const { wrapper, tip, arrow } = await place({
+        tooltipPosition: side,
+        tooltipArrow: true,
+        tooltipBackgroundColor: "#123456",
+      });
+      // The arrow adds its size (8px by default) to the gap.
+      expect(parseFloat(tip.style.left)).toBe(position.left);
+      expect(parseFloat(tip.style.top)).toBe(position.top);
+      expect(tip.contains(arrow.element)).toBe(false);
+      expect(tip.style.overflow).toBe("auto");
+      const style = arrow.element.style;
+      expect(arrow.attributes("data-position")).toBe(side);
+      expect(arrow.attributes("aria-hidden")).toBe("true");
+      expect({
+        left: parseFloat(style.left),
+        top: parseFloat(style.top),
+        width: parseFloat(style.width),
+        height: parseFloat(style.height),
+      }).toEqual(box);
+      expect(style.clipPath).toBe(clipPath);
+      expect(style.backgroundColor).toBe("rgb(18, 52, 86)");
+      expect(style.visibility).toBe("visible");
+      wrapper.unmount();
+    },
+  );
+
+  test("adds to tooltipOffset and accepts CSS lengths", async () => {
+    const top = async (config, options) => {
+      const { wrapper, tip, arrow } = await place(
+        { tooltipArrow: true, ...config },
+        options,
+      );
+      const result = {
+        tip: parseFloat(tip.style.top),
+        arrow: parseFloat(arrow.element.style.height),
+      };
+      wrapper.unmount();
+      return result;
+    };
+    // Item top 150, tooltip 60 high: top = 150 - gap - 60.
+    expect(await top({ tooltipArrowSize: 12, tooltipOffset: 5 })).toEqual({
+      tip: 150 - 12 - 15 - 60,
+      arrow: 12,
+    });
+    expect(await top({ tooltipArrowSize: "6px" })).toEqual({
+      tip: 150 - 6 - 10 - 60,
+      arrow: 6,
+    });
+    expect(await top({ tooltipArrowSize: "1rem" }, { arrowWidth: 16 })).toEqual(
+      { tip: 150 - 16 - 10 - 60, arrow: 16 },
+    );
+    // A negative offset never lets the arrow reach into the item.
+    expect(await top({ tooltipOffset: -40 })).toEqual({
+      tip: 150 - 8 - 60,
+      arrow: 8,
+    });
   });
 });

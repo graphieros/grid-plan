@@ -7,13 +7,16 @@ export type GridPlanCoordinateType = "alphabetic" | "numeric";
 export type GridPlanTooltipPosition = "top" | "bottom" | "left" | "right";
 /** Label for a zero-based unit position on an axis (after reverse* options). */
 export type GridPlanAxisFormatter = (index: number) => string;
+/** Label of one cell from its axis labels, `${x}-${y}` by default. */
+export type GridPlanCoordinatesFormatter = (x: string, y: string) => string;
 type LengthSetting =
   | "tooltipBorderRadius"
   | "tooltipLineHeight"
   | "tooltipPadding"
   | "tooltipWidth"
   | "tooltipMaxWidth"
-  | "tooltipMaxHeight";
+  | "tooltipMaxHeight"
+  | "tooltipArrowSize";
 
 /** Configuration keys follow the runtime defaults, so generated types cannot drift. */
 export type GridPlanConfig = {
@@ -23,13 +26,15 @@ export type GridPlanConfig = {
       ? GridPlanCoordinateType
       : K extends "abscissaFormatter" | "ordinatesFormatter"
         ? GridPlanAxisFormatter | null
-        : K extends "grid3dPosition"
-          ? "top" | "bottom"
-          : K extends "tooltipPosition"
-            ? GridPlanTooltipPosition
-            : K extends LengthSetting
-              ? number | string
-              : (typeof values)[K];
+        : K extends "coordinatesFormatter"
+          ? GridPlanCoordinatesFormatter | null
+          : K extends "grid3dPosition"
+            ? "top" | "bottom"
+            : K extends "tooltipPosition"
+              ? GridPlanTooltipPosition
+              : K extends LengthSetting
+                ? number | string
+                : (typeof values)[K];
 };
 export type GridPlanResolvedConfig = Required<GridPlanConfig>;
 export const defaultConfig: GridPlanResolvedConfig = values;

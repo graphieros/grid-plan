@@ -158,7 +158,8 @@ actions rather than assigning these properties.
 | `getItems()` / `getActiveItem()` / `getFocusState(item)` | Read current state                             |
 | `on(event, callback)`                                    | Subscribe and return an unsubscribe function   |
 
-Events are `change`, `created`, `delete`, `select`, `unselect`, and `selectType`.
+Events are `change`, `created`, `delete`, `select`, `unselect`, `selectType`,
+and `itemClick` (see [Locked items and item clicks](#locked-items-and-item-clicks)).
 `GridPlan` also forwards these events to its component listeners. Use either
 subscription path for persistence to avoid handling the same action twice.
 Readonly mode blocks creation, deletion, type selection, and item selection;
@@ -205,6 +206,87 @@ the controller also guards these actions.
 | readonly       | boolean            | NO (default: false)                 | Blueprint will be readonly if true                          |
 | config         | GridPlanConfig     | NO (default config will be applied) | Configuration object to customize looks                     |
 | renderer3d     | GridPlanRenderer3d | Only for the 3D layout              | `Grid3d` from `grid-plan/3d`; requires the `three` peer     |
+
+## Locked items and item clicks
+
+`readonly` applies to the whole plan. Two optional item fields restrict single
+items instead:
+
+| Item field  | Default | Effect                                                                                        |
+| ----------- | ------- | --------------------------------------------------------------------------------------------- |
+| `locked`    | false   | Can't be selected, moved, resized or deleted, by pointer, keyboard or controller method       |
+| `deletable` | true    | When `false`, the item has no delete control (2D, 3D, 3D toolbar) and `deleteItem` is a no-op |
+
+```js
+const placedItems = [
+  { id: "rack-1", typeId: 1, x: 0, y: 0, w: 2, h: 4, locked: true },
+  { id: "rack-2", typeId: 1, x: 4, y: 0, w: 2, h: 4, deletable: false },
+];
+```
+
+A locked item still gets keyboard focus, its hover state, its tooltip and
+`hintItem` feedback. Locking the selected item clears the selection. To remove
+a locked or non-deletable item, remove it from `placedItems`.
+
+The `itemClick` event is sent for every click on an item, and for Enter on an
+item focused with the keyboard. It is also sent
+for locked items and in read-only plans, so that a click can open the item's own
+screen. A click that ends a drag is not an item click.
+
+```html
+<GridPlan :placed-items="placedItems" readonly @item-click="openItem" />
+```
+
+## Item and type fields
+
+By default, when an item's `typeId` matches an available type, the type's fields
+(`color`, `icon`, `iconColor`, `description`, `depth`...) replace the item's
+own. Set `itemStyleOverridesType: true` to merge the other way round, so an item
+can look different from the rest of its type while keeping its `typeId`:
+
+```js
+const config = { itemStyleOverridesType: true };
+const placedItems = [
+  { typeId: 1, x: 0, y: 0, w: 2, h: 2 }, // looks like type 1
+  { typeId: 1, x: 3, y: 0, w: 2, h: 2, color: "#FFBF00", icon: "package" }, // amber, own icon
+];
+```
+
+Type edits still update every field an item doesn't set itself.
+
+## Aligning your UI with the grid
+
+The `.grid-plan-main` root element exposes the position of the 2D grid as CSS
+variables, in pixels, updated whenever the plan is laid out again:
+
+| Variable                | Value                                                               |
+| ----------------------- | ------------------------------------------------------------------- |
+| `--grid-plan-grid-top`  | From the top of the component to the top of the axis label row      |
+| `--grid-plan-grid-left` | From the left of the component to the left of the axis label column |
+| `--grid-plan-cell-size` | Size of one grid unit                                               |
+
+They include anything rendered above the grid (the 3D view, the `before` slot,
+the menu). CSS variables reach descendants of `.grid-plan-main`, such as the
+`before` and `after` slots. For UI outside the component, such as a side column
+next to it, the `layout` event gives the same values as numbers, each time they
+change, or `null` while the 2D grid is hidden or not laid out:
+
+```html
+<div class="row">
+  <GridPlan v-bind="plan" @layout="layout = $event" />
+  <aside :style="{ marginTop: `${layout?.gridTop ?? 0}px` }">...</aside>
+</div>
+```
+
+```css
+/* Inside the component, e.g. in the #after slot */
+.my-legend {
+  padding-left: var(--grid-plan-grid-left, 0px);
+}
+```
+
+The variables are not set while the 2D grid is hidden or not laid out. The
+`GridPlanLayout` type describes the event's value.
 
 ## Example
 
@@ -433,6 +515,23 @@ the label has a single part. The `before` and `after` slots
 receive a `displayCoordinates(item)` function returning the same structure.
 Display values react to axis configuration changes without modifying items.
 
+### Coordinate label format
+
+`coordinatesFormatter` builds a cell's label from its column and row labels, and
+`coordinatesRangeSeparator` joins the first and last cell of a range:
+
+```js
+const config = {
+  coordinatesFormatter: (x, y) => `${x}${y}`, // default: `${x}-${y}`
+  coordinatesRangeSeparator: " – ", // default: ", "
+};
+// { x: 2, y: 1, w: 2, h: 3 } -> label "C2 – D4"
+```
+
+They apply wherever a cell or range label is shown: `displayCoordinates().label`
+(inventory, tooltip and `before`/`after` slots), the tooltip slot's `coordinates`,
+the label under the selected item, and the 2D and 3D crosshair labels.
+
 ### Reversed numbering
 
 Some grids are numbered from the other end, such as server racks, where U1 is the
@@ -522,57 +621,62 @@ automatically when loading or saving data.
 
 All properties are optional. Defaults below use the `dark` theme; `theme: "light"` applies a light palette. Explicit color overrides take precedence over the theme.
 
-| Attribute                    | TS type                          | Default               | Description                                                                     |
-| ---------------------------- | -------------------------------- | --------------------- | ------------------------------------------------------------------------------- |
-| theme                        | "dark" OR "light"                | "dark"                | Color theme; explicit configuration overrides its palette                       |
-| abscissaType                 | "alphabetic" OR "numeric"        | "alphabetic"          | Display abscissa coordinates as letters or numbers                              |
-| reverseAbscissa              | boolean                          | false                 | Number columns from the right (labels only)                                     |
-| abscissaFormatter            | (index: number) => string        | null                  | Custom column labels; see [Custom axis labels](#custom-axis-labels)             |
-| coordinatesBackground        | string                           | "#2A2A2A"             | Background color of the coordinates cells                                       |
-| coordinatesColor             | string                           | "#8A8A8A"             | Text color of the coordinates cells                                             |
-| crosshairBackground          | string                           | "#4A4A4A"             | Background color of the crosshair                                               |
-| fontFamily                   | string                           | "Arial"               | Font used for all elements in the component                                     |
-| itemNameFontSizeRatio        | number                           | 0.5                   | 2D hovered and selected item name font size, in grid units                      |
-| itemCoordinatesFontSizeRatio | number                           | 0.4                   | 2D hovered and selected item coordinates font size, in grid units               |
-| itemNameOffsetY              | number                           | 0                     | 2D hovered and selected name Y offset in grid units; positive moves down        |
-| itemCoordinatesOffsetY       | number                           | 0                     | 2D hovered and selected coordinates Y offset in grid units; positive moves down |
-| grid3dPosition               | "top" OR "bottom"                | "top"                 | Display 3d blueprint on top or below                                            |
-| gridFill                     | string                           | "#3A3A3A"             | Background color of unused blueprint cells                                      |
-| gridHeight                   | number                           | 20                    | The height of the blueprint in cell units                                       |
-| gridHighlightColor           | string                           | "#FFFFFF"             | The contour of available cells on hover                                         |
-| gridStroke                   | string                           | "#1A1A1A"             | The color of grid lines                                                         |
-| gridStrokeWidth              | number                           | 0.02                  | Grid line width in cell units                                                   |
-| gridWidth                    | number                           | 20                    | The width of the blueprint in cell units                                        |
-| handleFill                   | string                           | "#FFFFFF"             | The color of resize handles                                                     |
-| handleSize                   | number                           | 0.3                   | The handle size                                                                 |
-| iconColor                    | string                           | "#1A1A1A"             | Default item icon and #componentText slot color                                 |
-| showIcons                    | boolean                          | true                  | Show item icons in 2D and 3D, including the componentIcon slot                  |
-| nonSelectedOpacity           | number                           | 0.3                   | The opacity of non selected components when a component is selected             |
-| ordinatesType                | "alphabetic" OR "numeric"        | "numeric"             | Display ordinate coordinates as letters or numbers                              |
-| reverseOrdinates             | boolean                          | false                 | Number rows from the bottom, e.g. rack units (labels only)                      |
-| ordinatesFormatter           | (index: number) => string        | null                  | Custom row labels; see [Custom axis labels](#custom-axis-labels)                |
-| showCrosshair                | boolean                          | true                  | Show crosshair when hovering available cells                                    |
-| showGrid3d                   | boolean                          | false                 | Show the 3d blueprint                                                           |
-| showGrid2d                   | boolean                          | true                  | Show the 2d blueprint                                                           |
-| tooltipColor                 | string                           | "#FFFFFF"             | The tooltip text color                                                          |
-| showTooltip                  | boolean                          | true                  | Show item tooltips in both views                                                |
-| tooltipPosition              | "top", "bottom", "left", "right" | "top"                 | Preferred item tooltip placement; flips automatically                           |
-| tooltipOffset                | number                           | 0                     | Extra distance in px from the item, away from it on the shown side              |
-| tooltipBackgroundColor       | string                           | "#202622f2"           | Tooltip background color                                                        |
-| tooltipBorderRadius          | number OR string                 | 2                     | Tooltip corner radius; numbers are pixels                                       |
-| tooltipLineHeight            | number OR string                 | 1.5                   | Tooltip line height; numbers are unitless                                       |
-| tooltipPadding               | number OR string                 | "10px 14px"           | Tooltip padding; numbers are pixels                                             |
-| tooltipBorder                | string                           | "1px solid #ffffff30" | Tooltip CSS border                                                              |
-| tooltipBoxShadow             | string                           | "0 4px 16px #0003"    | Tooltip CSS box shadow                                                          |
-| tooltipWidth                 | number OR string                 | "fit-content"         | Tooltip width; numbers are pixels                                               |
-| tooltipMaxWidth              | number OR string                 | 280                   | Tooltip maximum width; numbers are pixels; constrained to the map               |
-| tooltipMaxHeight             | number OR string                 | 400                   | Tooltip maximum height; numbers are pixels; constrained to the map              |
-| useGradient                  | boolean                          | true                  | Shows 2D components with a subtle gradient                                      |
-| useShadow                    | boolean                          | true                  | Show selected item with a drop shadow                                           |
-| showBox                      | boolean                          | true                  | Show a 'wall' around the grid                                                   |
-| boxThickness                 | number                           | 0.3                   | Box thickness, defaults to 1/3 of a grid cell                                   |
-| boxHeight                    | number                           | 1                     | Box height, defaults to the same size as a grid cell                            |
-| boxColor                     | string                           | "#5A5A5A"             | Box color                                                                       |
+| Attribute                    | TS type                          | Default               | Description                                                                                      |
+| ---------------------------- | -------------------------------- | --------------------- | ------------------------------------------------------------------------------------------------ |
+| theme                        | "dark" OR "light"                | "dark"                | Color theme; explicit configuration overrides its palette                                        |
+| abscissaType                 | "alphabetic" OR "numeric"        | "alphabetic"          | Display abscissa coordinates as letters or numbers                                               |
+| reverseAbscissa              | boolean                          | false                 | Number columns from the right (labels only)                                                      |
+| abscissaFormatter            | (index: number) => string        | null                  | Custom column labels; see [Custom axis labels](#custom-axis-labels)                              |
+| coordinatesBackground        | string                           | "#2A2A2A"             | Background color of the coordinates cells                                                        |
+| coordinatesColor             | string                           | "#8A8A8A"             | Text color of the coordinates cells                                                              |
+| crosshairBackground          | string                           | "#4A4A4A"             | Background color of the crosshair                                                                |
+| fontFamily                   | string                           | "Arial"               | Font used for all elements in the component                                                      |
+| itemNameFontSizeRatio        | number                           | 0.5                   | 2D hovered and selected item name font size, in grid units                                       |
+| itemCoordinatesFontSizeRatio | number                           | 0.4                   | 2D hovered and selected item coordinates font size, in grid units                                |
+| itemNameOffsetY              | number                           | 0                     | 2D hovered and selected name Y offset in grid units; positive moves down                         |
+| itemCoordinatesOffsetY       | number                           | 0                     | 2D hovered and selected coordinates Y offset in grid units; positive moves down                  |
+| grid3dPosition               | "top" OR "bottom"                | "top"                 | Display 3d blueprint on top or below                                                             |
+| gridFill                     | string                           | "#3A3A3A"             | Background color of unused blueprint cells                                                       |
+| gridHeight                   | number                           | 20                    | The height of the blueprint in cell units                                                        |
+| gridHighlightColor           | string                           | "#FFFFFF"             | The contour of available cells on hover                                                          |
+| gridStroke                   | string                           | "#1A1A1A"             | The color of grid lines                                                                          |
+| gridStrokeWidth              | number                           | 0.02                  | Grid line width in cell units                                                                    |
+| gridWidth                    | number                           | 20                    | The width of the blueprint in cell units                                                         |
+| handleFill                   | string                           | "#FFFFFF"             | The color of resize handles                                                                      |
+| handleSize                   | number                           | 0.3                   | The handle size                                                                                  |
+| iconColor                    | string                           | "#1A1A1A"             | Default item icon and #componentText slot color                                                  |
+| showIcons                    | boolean                          | true                  | Show item icons in 2D and 3D, including the componentIcon slot                                   |
+| nonSelectedOpacity           | number                           | 0.3                   | The opacity of non selected components when a component is selected                              |
+| ordinatesType                | "alphabetic" OR "numeric"        | "numeric"             | Display ordinate coordinates as letters or numbers                                               |
+| reverseOrdinates             | boolean                          | false                 | Number rows from the bottom, e.g. rack units (labels only)                                       |
+| ordinatesFormatter           | (index: number) => string        | null                  | Custom row labels; see [Custom axis labels](#custom-axis-labels)                                 |
+| coordinatesFormatter         | (x: string, y: string) => string | null                  | Cell label from its axis labels; `${x}-${y}` when null                                           |
+| coordinatesRangeSeparator    | string                           | ", "                  | Between the first and last cell of a range label                                                 |
+| itemStyleOverridesType       | boolean                          | false                 | Item fields take precedence over their type's; see [Item and type fields](#item-and-type-fields) |
+| showCrosshair                | boolean                          | true                  | Show crosshair when hovering available cells                                                     |
+| showGrid3d                   | boolean                          | false                 | Show the 3d blueprint                                                                            |
+| showGrid2d                   | boolean                          | true                  | Show the 2d blueprint                                                                            |
+| tooltipColor                 | string                           | "#FFFFFF"             | The tooltip text color                                                                           |
+| showTooltip                  | boolean                          | true                  | Show item tooltips in both views                                                                 |
+| tooltipPosition              | "top", "bottom", "left", "right" | "top"                 | Preferred item tooltip placement; flips automatically                                            |
+| tooltipOffset                | number                           | 0                     | Extra distance in px from the item, away from it on the shown side                               |
+| tooltipArrow                 | boolean                          | false                 | Draw an arrow from the tooltip to its item                                                       |
+| tooltipArrowSize             | number OR string                 | 8                     | Arrow length; numbers are pixels; adds to the tooltip's distance                                 |
+| tooltipBackgroundColor       | string                           | "#202622f2"           | Tooltip background color                                                                         |
+| tooltipBorderRadius          | number OR string                 | 2                     | Tooltip corner radius; numbers are pixels                                                        |
+| tooltipLineHeight            | number OR string                 | 1.5                   | Tooltip line height; numbers are unitless                                                        |
+| tooltipPadding               | number OR string                 | "10px 14px"           | Tooltip padding; numbers are pixels                                                              |
+| tooltipBorder                | string                           | "1px solid #ffffff30" | Tooltip CSS border                                                                               |
+| tooltipBoxShadow             | string                           | "0 4px 16px #0003"    | Tooltip CSS box shadow                                                                           |
+| tooltipWidth                 | number OR string                 | "fit-content"         | Tooltip width; numbers are pixels                                                                |
+| tooltipMaxWidth              | number OR string                 | 280                   | Tooltip maximum width; numbers are pixels; constrained to the map                                |
+| tooltipMaxHeight             | number OR string                 | 400                   | Tooltip maximum height; numbers are pixels; constrained to the map                               |
+| useGradient                  | boolean                          | true                  | Shows 2D components with a subtle gradient                                                       |
+| useShadow                    | boolean                          | true                  | Show selected item with a drop shadow                                                            |
+| showBox                      | boolean                          | true                  | Show a 'wall' around the grid                                                                    |
+| boxThickness                 | number                           | 0.3                   | Box thickness, defaults to 1/3 of a grid cell                                                    |
+| boxHeight                    | number                           | 1                     | Box height, defaults to the same size as a grid cell                                             |
+| boxColor                     | string                           | "#5A5A5A"             | Box color                                                                                        |
 
 ## Custom item icons
 
@@ -661,6 +765,14 @@ tooltip shown on top 10px up, one shown below 10px down, and one on the left or
 right 10px further left or right. It follows automatic flips, so the offset
 always points away from the item. Negative values bring the tooltip closer, down
 to touching the item; it never covers the item or the delete button.
+
+`tooltipArrow: true` draws an arrow from the tooltip to its item, on the side
+given by the tooltip's `data-position`, in `tooltipBackgroundColor`.
+`tooltipArrowSize` (default `8`, in pixels, or a CSS length such as `'0.5rem'`)
+is its length; the arrow is twice as wide. It adds to the distance from the
+item, on top of the gap and `tooltipOffset`. The arrow is a separate element,
+`div.grid-plan-tooltip-arrow`, next to the tooltip rather than inside it, so a
+tooltip that scrolls when it reaches `tooltipMaxHeight` doesn't clip it.
 
 The hovered item takes priority; when the pointer leaves it, the selected item's
 tooltip is shown. Tooltips also work in readonly mode. When enabled, they replace
@@ -812,7 +924,14 @@ To customize the styling of the menu and inventory, target the following css cla
 } /* HTML layer over the 2D grid holding componentIcon and deleteIcon slots */
 .grid-plan-delete-icon {
 } /* Wrapper of the deleteIcon slot content in 2D */
+.grid-plan-tooltip {
+} /* Item tooltip; data-position gives its side */
+.grid-plan-tooltip-arrow {
+} /* With tooltipArrow: true; also has data-position */
 ```
+
+The 2D SVG sets `letter-spacing: normal` and `word-spacing: normal`, so page
+spacing set on `body` doesn't spread out the scaled labels.
 
 In 2D, `componentIcon` and `deleteIcon` slot content is rendered as HTML in a
 layer over the SVG, not inside it (Safari misplaces HTML inside SVG when it uses
@@ -839,6 +958,34 @@ const availableTypes = ref([
   {...}
 ])
 ```
+
+To draw the same icons outside the plan, for example in a legend, use the
+exported `icons` (path data by name) or `getIcon`, which resolves any item `icon`
+value (a name, path data or an icon object) to exactly what the plan draws:
+
+```js
+import { getIcon, icons } from "grid-plan";
+
+icons.server.paths; // ["M3 4m0 3a3 3 0 0 1 3 -3h12...", ...]
+const icon = getIcon(type.icon); // null when there is nothing to draw
+// { paths, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.44 }
+```
+
+```html
+<svg v-if="icon" :viewBox="icon.viewBox" width="24" height="24">
+  <path
+    v-for="d in icon.paths"
+    :d="d"
+    :fill="icon.fill"
+    :stroke="icon.stroke"
+    :stroke-width="icon.strokeWidth"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+</svg>
+```
+
+The `GridPlanIconName` type lists the names.
 
 | Icon name           |
 | ------------------- |

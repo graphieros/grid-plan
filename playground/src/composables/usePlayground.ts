@@ -89,6 +89,9 @@ export function usePlayground() {
     selected.value = item;
     log("select", item);
   }
+  function clickItem(item: GridPlanPlacedItem) {
+    log("itemClick", item);
+  }
   function unselect() {
     selected.value = null;
     log("unselect");
@@ -146,6 +149,7 @@ export function usePlayground() {
     saveItem,
     removeItem,
     selectItem,
+    clickItem,
     unselect,
     chooseType,
     selectType,

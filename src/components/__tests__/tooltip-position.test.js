@@ -167,3 +167,20 @@ describe("tooltip placement around obstacles", () => {
             }
   });
 });
+
+describe("tooltip arrow", () => {
+  // An obstacle in the gap, where the arrow is drawn, only moves the tooltip
+  // when an arrow is drawn there.
+  test("counts the arrow as part of the tooltip around obstacles", () => {
+    const anchor = { left: 100, right: 140, top: 200, bottom: 220 };
+    const boundary = { width: 600, height: 400 };
+    const size = { width: 80, height: 40 };
+    const obstacle = { left: 110, right: 130, top: 186, bottom: 196 };
+    expect(
+      positionTooltip(anchor, boundary, size, "top", 18, 8, [obstacle]).top,
+    ).toBe(200 - 18 - 40);
+    expect(
+      positionTooltip(anchor, boundary, size, "top", 18, 8, [obstacle], 8).top,
+    ).toBe(186 - 18 - 40);
+  });
+});

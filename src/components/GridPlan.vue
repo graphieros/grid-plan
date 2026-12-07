@@ -1,18 +1,19 @@
 <script setup lang="ts">
-import { computed, watch } from "vue";
+import { computed, ref, watch } from "vue";
 import Grid from "./Grid.vue";
 import GridPlanMenu from "./GridPlanMenu.vue";
 import GridPlanInventory from "./GridPlanInventory.vue";
 import { useGridPlan } from "../composables/useGridPlan";
 import type {
   GridPlanProps,
-  GridPlanEvents,
+  GridPlanComponentEvents,
   GridPlanSlots,
   GridPlanExpose,
+  GridPlanLayout,
 } from "../types";
 const props = defineProps<GridPlanProps>();
 defineSlots<GridPlanSlots>();
-const emit = defineEmits<GridPlanEvents>();
+const emit = defineEmits<GridPlanComponentEvents>();
 const local = useGridPlan({
   placedItems: () => props.placedItems ?? [],
   availableTypes: () => props.availableTypes ?? [],
@@ -20,6 +21,32 @@ const local = useGridPlan({
   readonly: () => props.readonly ?? false,
 });
 const plan = computed(() => props.plan ?? local);
+// Position of the 2D grid in the root element, as CSS variables and a layout
+// event, so that apps can align their own UI with the axis labels.
+const root = ref<HTMLElement | null>(null);
+const layout = ref<GridPlanLayout | null>(null);
+const gridLayout = computed<GridPlanLayout | null>(() => {
+  if (!layout.value || !plan.value.config.showGrid2d) return null;
+  const round = (value: number) => Math.round(value * 100) / 100;
+  return {
+    gridTop: round(layout.value.gridTop + (root.value?.clientTop ?? 0)),
+    gridLeft: round(layout.value.gridLeft + (root.value?.clientLeft ?? 0)),
+    cellSize: round(layout.value.cellSize),
+  };
+});
+const layoutVariables = computed(() =>
+  gridLayout.value
+    ? {
+        "--grid-plan-grid-top": `${gridLayout.value.gridTop}px`,
+        "--grid-plan-grid-left": `${gridLayout.value.gridLeft}px`,
+        "--grid-plan-cell-size": `${gridLayout.value.cellSize}px`,
+      }
+    : {},
+);
+watch(
+  () => JSON.stringify(gridLayout.value),
+  () => emit("layout", gridLayout.value),
+);
 const layoutScope = computed(() => ({
   items: plan.value.items,
   activeEntity: plan.value.activeEntity,
@@ -53,6 +80,7 @@ watch(
       current.on("select", (item) => emit("select", item)),
       current.on("selectType", (type) => emit("selectType", type)),
       current.on("unselect", () => emit("unselect")),
+      current.on("itemClick", (item) => emit("itemClick", item)),
     ];
     cleanup(() => stops.forEach((stop) => stop()));
   },
@@ -72,7 +100,11 @@ defineExpose({
 </script>
 
 <template>
-  <main class="grid-plan-main" style="position: relative">
+  <main
+    ref="root"
+    class="grid-plan-main"
+    :style="{ position: 'relative', ...layoutVariables }"
+  >
     <slot name="before" v-bind="layoutScope" />
     <GridPlanMenu v-if="$slots.availableType" :plan="plan">
       <template #default="scope">
@@ -113,6 +145,8 @@ defineExpose({
         @trigger-action="plan.createItem"
         @delete="plan.deleteItem"
         @unselect="plan.unselect"
+        @item-click="plan.clickItem"
+        @layout="view === '2d' && (layout = $event)"
       >
         <template v-if="$slots.tooltip" #tooltip="scope"
           ><slot name="tooltip" v-bind="scope"

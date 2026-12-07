@@ -50,7 +50,11 @@ defineSlots<{ default?: (scope: GridPlanTooltipSlotProps) => VNodeChild }>();
 const GAP = 10;
 const PADDING = 8;
 const element = ref<HTMLDivElement | null>(null);
-const layout = ref<TooltipLayout | null>(null);
+const arrowElement = ref<HTMLDivElement | null>(null);
+// The layout also keeps the tooltip's size and the arrow's, to draw the arrow.
+const layout = ref<
+  (TooltipLayout & { width: number; height: number; arrow: number }) | null
+>(null);
 let frame: number, observer: ResizeObserver;
 
 const { displayCoordinates } = useGridCoordinates(() =>
@@ -67,8 +71,9 @@ const slotProps = computed(() => ({
 
 const cssLength = (value: string | number) =>
   typeof value === "number" ? `${value}px` : value;
+const resolved = computed(() => resolveConfig(props.config));
 const appearance = computed(() => {
-  const c = resolveConfig(props.config);
+  const c = resolved.value;
   return {
     color:
       props.config.tooltipColor ??
@@ -110,6 +115,67 @@ const style = computed<CSSProperties>(() => ({
   fontSize: "13px",
 }));
 
+// Arrow size in pixels; CSS lengths other than px are measured.
+function arrowSize() {
+  const c = resolved.value;
+  if (c.tooltipArrow !== true) return 0;
+  const value = c.tooltipArrowSize;
+  const px =
+    typeof value === "number"
+      ? value
+      : /^\s*[\d.]+(px)?\s*$/.test(String(value))
+        ? parseFloat(String(value))
+        : measureLength(String(value));
+  return Number.isFinite(px) && px > 0 ? px : 0;
+}
+function measureLength(value: string) {
+  const probe = arrowElement.value;
+  if (!probe) return 0;
+  const previous = probe.style.width;
+  probe.style.width = value;
+  const px = probe.offsetWidth;
+  probe.style.width = previous;
+  return px;
+}
+
+// Drawn outside the tooltip, which scrolls (overflow: auto) and would clip it.
+// It sits in the gap, centered on the side facing the item: the tooltip is
+// always centered on its item along that side.
+const arrowStyle = computed<CSSProperties>(() => {
+  const l = layout.value;
+  const base: CSSProperties = {
+    position: "absolute",
+    zIndex: 10,
+    pointerEvents: "none",
+    backgroundColor: appearance.value.backgroundColor,
+    visibility: l?.arrow ? "visible" : "hidden",
+  };
+  if (!l?.arrow) return { ...base, left: "0px", top: "0px" };
+  const s = l.arrow;
+  const px = (value: number) => `${value}px`;
+  const vertical = l.side === "top" || l.side === "bottom";
+  const box = vertical
+    ? {
+        left: px(l.left + l.width / 2 - s),
+        top: px(l.side === "top" ? l.top + l.height : l.top - s),
+        width: px(2 * s),
+        height: px(s),
+      }
+    : {
+        left: px(l.side === "left" ? l.left + l.width : l.left - s),
+        top: px(l.top + l.height / 2 - s),
+        width: px(s),
+        height: px(2 * s),
+      };
+  const clipPath = {
+    top: "polygon(0% 0%, 100% 0%, 50% 100%)",
+    bottom: "polygon(50% 0%, 100% 100%, 0% 100%)",
+    left: "polygon(0% 0%, 100% 50%, 0% 100%)",
+    right: "polygon(100% 0%, 100% 100%, 0% 50%)",
+  }[l.side];
+  return { ...base, ...box, clipPath };
+});
+
 function update() {
   if (!element.value || !props.container) return;
   const bounds = props.container.getBoundingClientRect();
@@ -149,8 +215,10 @@ function update() {
   // tooltipOffset moves the tooltip away from its item on whichever side it
   // ends up (up when on top, right when on the right, ...). Negative values
   // bring it closer, but never over the item.
-  const offset = Number(resolveConfig(props.config).tooltipOffset);
-  const gap = Math.max(0, GAP + (Number.isFinite(offset) ? offset : 0));
+  // The arrow fills part of the gap: it adds to the distance from the item.
+  const offset = Number(resolved.value.tooltipOffset);
+  const arrow = arrowSize();
+  const gap = arrow + Math.max(0, GAP + (Number.isFinite(offset) ? offset : 0));
   // Measure the configured CSS dimensions without a previous side's limits.
   // Measure again after constraining them: wrapped custom content can be taller.
   const node = element.value;
@@ -181,20 +249,27 @@ function update() {
       gap,
       PADDING,
       obstacles,
+      arrow,
     );
     Object.assign(node.style, {
       maxWidth: constrained(appearance.value.maxWidth, next.maxWidth),
       maxHeight: constrained(appearance.value.maxHeight, next.maxHeight),
     });
-    next = positionTooltip(
-      localAnchor,
-      area,
-      { width: node.offsetWidth, height: node.offsetHeight },
-      next.side,
-      gap,
-      PADDING,
-      obstacles,
-    );
+    const size = { width: node.offsetWidth, height: node.offsetHeight };
+    next = {
+      ...positionTooltip(
+        localAnchor,
+        area,
+        size,
+        next.side,
+        gap,
+        PADDING,
+        obstacles,
+        arrow,
+      ),
+      ...size,
+      arrow,
+    };
   } finally {
     Object.assign(node.style, previous);
   }
@@ -211,6 +286,7 @@ watchPostEffect(() => {
   props.item;
   props.preferred;
   props.coordinates;
+  resolved.value;
   update();
 });
 
@@ -243,4 +319,12 @@ onBeforeUnmount(() => {
       <div>{{ coordinates }}</div>
     </slot>
   </div>
+  <div
+    v-if="resolved.tooltipArrow === true"
+    ref="arrowElement"
+    class="grid-plan-tooltip-arrow"
+    aria-hidden="true"
+    :data-position="layout?.side"
+    :style="arrowStyle"
+  />
 </template>

@@ -220,3 +220,64 @@ describe("grouped labels in GridPlan", () => {
     wrapper.unmount();
   });
 });
+
+describe("coordinate label format", () => {
+  const product = {
+    abscissaFormatter: tiles("alphabetic"),
+    ordinatesFormatter: tiles("numeric"),
+    coordinatesFormatter: (x, y) => `${x}${y}`,
+    coordinatesRangeSeparator: " – ",
+  };
+
+  test("formats cells and ranges in displayCoordinates", () => {
+    const { displayCoordinates, cellCoordinates } = coordinates(product);
+    expect(displayCoordinates({ x: 4, y: 2, w: 4, h: 4 })).toEqual({
+      x: "C",
+      y: "2",
+      label: "C2 – D3",
+    });
+    expect(displayCoordinates({ x: 4, y: 2, w: 2, h: 2 }).label).toBe("C2");
+    expect(cellCoordinates(0, 0)).toBe("A1");
+  });
+
+  test("keeps the default format without the options", () => {
+    const { itemCoordinates } = coordinates({ coordinatesFormatter: null });
+    expect(itemCoordinates({ x: 0, y: 0, w: 2, h: 2 })).toBe("A-1, B-2");
+    expect(
+      coordinates({ coordinatesRangeSeparator: " to " }).itemCoordinates({
+        x: 0,
+        y: 0,
+        w: 2,
+        h: 1,
+      }),
+    ).toBe("A-1 to B-1");
+  });
+
+  test("is used by the inventory slot, item labels and the crosshair", async () => {
+    let inventory;
+    const wrapper = mount(GridPlan, {
+      props: {
+        availableTypes: [{ typeId: 1, description: "Rack" }],
+        placedItems: [{ id: "a", typeId: 1, x: 4, y: 2, w: 4, h: 4 }],
+        config: { showGrid3d: false, showTooltip: false, ...product },
+      },
+      slots: {
+        inventory: (scope) => {
+          inventory = scope;
+          return h("span", scope.displayCoordinates.label);
+        },
+      },
+    });
+    await wrapper.vm.$nextTick();
+    expect(inventory.displayCoordinates.label).toBe("C2 – D3");
+    await wrapper
+      .find('rect[x="4"][y="2"][width="4"][height="4"]')
+      .trigger("mouseenter");
+    expect(wrapper.find(".grid-plan-item-info").text()).toContain("C2 – D3");
+    await wrapper
+      .find('rect[x="0"][y="0"][width="1"][height="1"]')
+      .trigger("mouseover");
+    expect(wrapper.findAll("text").some((t) => t.text() === "A1")).toBe(true);
+    wrapper.unmount();
+  });
+});

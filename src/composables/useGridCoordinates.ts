@@ -71,12 +71,24 @@ export function useGridCoordinates(config: () => GridPlanResolvedConfig) {
     ord: spansOf(gridCoordinates.value.ord),
   }));
 
+  /** Label of the cell at zero-based position (x, y). */
+  function cellCoordinates(x: number, y: number) {
+    const { abs, ord } = gridCoordinates.value;
+    const format = config().coordinatesFormatter;
+    const ax = String(abs[x]);
+    const oy = String(ord[y]);
+    return typeof format === "function"
+      ? String(format(ax, oy))
+      : `${ax}-${oy}`;
+  }
+
   function itemCoordinates(item: GridPlanPlacedItem | null | undefined) {
     if (!item) return "";
-    const { abs, ord } = gridCoordinates.value;
-    const start = `${abs[item.x]}-${ord[item.y]}`;
-    const end = `${abs[item.x + item.w - 1]}-${ord[item.y + item.h - 1]}`;
-    return start === end ? start : `${start}, ${end}`;
+    const start = cellCoordinates(item.x, item.y);
+    const end = cellCoordinates(item.x + item.w - 1, item.y + item.h - 1);
+    if (start === end) return start;
+    const separator = config().coordinatesRangeSeparator;
+    return `${start}${typeof separator === "string" ? separator : ", "}${end}`;
   }
 
   function displayCoordinates(item: GridPlanPlacedItem) {
@@ -88,5 +100,11 @@ export function useGridCoordinates(config: () => GridPlanResolvedConfig) {
     };
   }
 
-  return { gridCoordinates, axisSpans, itemCoordinates, displayCoordinates };
+  return {
+    gridCoordinates,
+    axisSpans,
+    cellCoordinates,
+    itemCoordinates,
+    displayCoordinates,
+  };
 }

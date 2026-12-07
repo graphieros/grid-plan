@@ -1,4 +1,7 @@
-import type { GridPlanAxisFormatter } from "grid-plan";
+import type {
+  GridPlanAxisFormatter,
+  GridPlanCoordinatesFormatter,
+} from "grid-plan";
 import { formatCoordinate } from "grid-plan";
 import type { ConfigKey, SettingsGroup, NumericConstraint } from "../types";
 export const groups: SettingsGroup[] = [
@@ -9,6 +12,8 @@ export const groups: SettingsGroup[] = [
       "showTooltip",
       "tooltipPosition",
       "tooltipOffset",
+      "tooltipArrow",
+      "tooltipArrowSize",
       "tooltipColor",
       "tooltipBackgroundColor",
       "tooltipBorderRadius",
@@ -43,6 +48,8 @@ export const groups: SettingsGroup[] = [
       "ordinatesType",
       "reverseOrdinates",
       "ordinatesFormatter",
+      "coordinatesFormatter",
+      "coordinatesRangeSeparator",
       "fontFamily",
       "itemNameFontSizeRatio",
       "itemCoordinatesFontSizeRatio",
@@ -52,6 +59,7 @@ export const groups: SettingsGroup[] = [
       "coordinatesColor",
       "iconColor",
       "showIcons",
+      "itemStyleOverridesType",
     ],
   },
   {
@@ -89,18 +97,27 @@ const tiles =
   (type: "alphabetic" | "numeric"): GridPlanAxisFormatter =>
   (index) =>
     formatCoordinate(Math.floor(index / 2), type);
-export const formatterPresets: Record<string, GridPlanAxisFormatter | null> = {
+const axisPresets: Record<string, GridPlanAxisFormatter | null> = {
   None: null,
   "Letters, 2 units each": tiles("alphabetic"),
   "Numbers, 2 units each": tiles("numeric"),
   "Prefixed (U1, U2…)": (index) => `U${index + 1}`,
 };
-export const formatterKeys: readonly ConfigKey[] = [
-  "abscissaFormatter",
-  "ordinatesFormatter",
-];
+const cellPresets: Record<string, GridPlanCoordinatesFormatter | null> = {
+  "Default (A-1)": null,
+  "Compact (A1)": (x, y) => `${x}${y}`,
+  "Parenthesized (A, 1)": (x, y) => `(${x}, ${y})`,
+};
+export const functionPresets: Partial<
+  Record<ConfigKey, Record<string, ((...args: never[]) => string) | null>>
+> = {
+  abscissaFormatter: axisPresets,
+  ordinatesFormatter: axisPresets,
+  coordinatesFormatter: cellPresets,
+};
 export const numbers: Partial<Record<ConfigKey, NumericConstraint>> = {
   tooltipOffset: { min: -10, max: 60, step: 1 },
+  tooltipArrowSize: { min: 2, max: 24, step: 1 },
   tooltipBorderRadius: { min: 0, max: 80, step: 1 },
   tooltipLineHeight: { min: 0.5, max: 4, step: 0.1 },
   tooltipWidth: { min: 40, max: 1200, step: 10 },
