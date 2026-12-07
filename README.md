@@ -1105,6 +1105,7 @@ The `GridPlanIconName` type lists the names.
 | escalatorUp         |
 | fingerprint         |
 | firstAidKit         |
+| flame               |
 | folder              |
 | folders             |
 | headphones          |

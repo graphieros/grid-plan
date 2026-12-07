@@ -75,6 +75,7 @@ const badCursor: GridPlanItem = { typeId: 1, cursor: true };
 // @ts-expect-error locked is a boolean
 const badLocked: GridPlanItem = { typeId: 1, locked: "yes" };
 const iconName: GridPlanIconName = "server";
+const flame: GridPlanIconName = "flame";
 // @ts-expect-error unknown icon names are rejected
 const badIconName: GridPlanIconName = "spaceship";
 const iconPathsOut: readonly string[] = icons.server.paths;
