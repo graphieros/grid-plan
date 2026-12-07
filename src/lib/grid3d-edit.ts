@@ -56,9 +56,36 @@ export function editFootprint(
   };
 }
 
+type Footprint = GridPlanFootprint & { id?: string | number };
+
+/** Resize handles with their corner offsets (in item sizes) and cursor. */
+export const RESIZE_HANDLES = [
+  ["top-left", 0, 0, "nwse-resize"],
+  ["top-right", 1, 0, "nesw-resize"],
+  ["bottom-left", 0, 1, "nesw-resize"],
+  ["bottom-right", 1, 1, "nwse-resize"],
+] as const satisfies readonly (readonly [
+  GridPlanResizeHandle,
+  number,
+  number,
+  string,
+])[];
+
+/** Whether `item` overlaps any of `items` other than itself (same id). */
+export function overlapsAny(item: Footprint, items: Footprint[]) {
+  return items.some(
+    (other) =>
+      other.id !== item.id &&
+      item.x < other.x + other.w &&
+      item.x + item.w > other.x &&
+      item.y < other.y + other.h &&
+      item.y + item.h > other.y,
+  );
+}
+
 export function canPlace(
-  item: GridPlanFootprint & { id?: string | number },
-  items: (GridPlanFootprint & { id?: string | number })[],
+  item: Footprint,
+  items: Footprint[],
   grid: Pick<GridPlanResolvedConfig, "gridWidth" | "gridHeight">,
 ) {
   return (
@@ -68,13 +95,6 @@ export function canPlace(
     item.y >= 0 &&
     item.x + item.w <= grid.gridWidth &&
     item.y + item.h <= grid.gridHeight &&
-    !items.some(
-      (other) =>
-        other.id !== item.id &&
-        item.x < other.x + other.w &&
-        item.x + item.w > other.x &&
-        item.y < other.y + other.h &&
-        item.y + item.h > other.y,
-    )
+    !overlapsAny(item, items)
   );
 }

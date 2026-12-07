@@ -57,9 +57,8 @@ const layout = ref<
 >(null);
 let frame: number, observer: ResizeObserver;
 
-const { displayCoordinates } = useGridCoordinates(() =>
-  resolveConfig(props.config),
-);
+const resolved = computed(() => resolveConfig(props.config));
+const { displayCoordinates } = useGridCoordinates(() => resolved.value);
 
 const slotProps = computed(() => ({
   item: props.item,
@@ -71,7 +70,6 @@ const slotProps = computed(() => ({
 
 const cssLength = (value: string | number) =>
   typeof value === "number" ? `${value}px` : value;
-const resolved = computed(() => resolveConfig(props.config));
 const appearance = computed(() => {
   const c = resolved.value;
   return {
@@ -186,8 +184,6 @@ function update() {
   const anchor = props.getAnchor();
   if (
     !anchor ||
-    !bounds.width ||
-    !bounds.height ||
     anchor.right < bounds.left ||
     anchor.left > bounds.right ||
     anchor.bottom < bounds.top ||

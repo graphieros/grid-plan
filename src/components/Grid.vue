@@ -17,8 +17,15 @@ import { useItemKeyboard } from "../composables/useItemKeyboard";
 import ItemTooltip from "./ItemTooltip.vue";
 import { resolveGridIcon } from "../lib/grid-icon";
 import { positionDeleteButton } from "../lib/delete-button-position";
-import { editFootprint } from "../lib/grid3d-edit";
+import {
+  RESIZE_HANDLES,
+  canPlace,
+  editFootprint,
+  overlapsAny,
+} from "../lib/grid3d-edit";
 import { containerScale } from "../lib/container-scale";
+import { inflateRect } from "../lib/tooltip-position";
+import { DELETE_ICON_PATH } from "../icons";
 
 const props = withDefaults(defineProps<GridViewProps>(), {
   items: () => [],
@@ -75,21 +82,6 @@ const gridRects = computed(() => {
   return rects;
 });
 
-function convertElementsToIndividualWalls(element: GridPlanPlacedItem[]) {
-  const walls: GridPlanPoint[] = [];
-  element.forEach((coordinates) => {
-    for (let i = 0; i < coordinates.h; i += 1) {
-      for (let j = 0; j < coordinates.w; j += 1) {
-        walls.push({
-          x: coordinates.x + j,
-          y: coordinates.y + i,
-        });
-      }
-    }
-  });
-  return walls;
-}
-
 const { gridCoordinates, axisSpans, cellCoordinates, itemCoordinates } =
   useGridCoordinates(() => props.config);
 
@@ -130,12 +122,6 @@ const coordinateCells = computed(() => {
   ];
 });
 
-const walls = computed(() =>
-  convertElementsToIndividualWalls(
-    props.items.filter((el) => el.id !== props.activeEntity.id),
-  ),
-);
-
 const entity = computed<GridPlanSelection>(() =>
   props.readonly || isLocked(props.activeEntity) ? {} : props.activeEntity,
 );
@@ -161,6 +147,13 @@ const displayedItems = computed(() =>
     : inactiveItems.value,
 );
 
+// Items other than the selected one are dimmed.
+function itemOpacity(item: GridPlanPlacedItem) {
+  return entity.value.id !== undefined && entity.value.id !== item.id
+    ? props.config.nonSelectedOpacity
+    : 1;
+}
+
 const isDown = ref(false);
 
 const resizingHandle = ref<GridPlanResizeHandle | null>(null);
@@ -172,21 +165,39 @@ let editingItem: GridPlanPlacedItem | null = null;
 let hasDragged = false;
 let suppressClick = false;
 
+function pointerOf(event: GridPlanPointerEvent) {
+  return "touches" in event && event.touches.length
+    ? event.touches[0]
+    : (event as MouseEvent);
+}
+
+// Snapshot the selected item's footprint, restored if the edit is cancelled.
+function beginEdit(
+  item: GridPlanPlacedItem,
+  handle: GridPlanResizeHandle | null,
+) {
+  editingItem = item;
+  initialDimensions.value = { x: item.x, y: item.y, w: item.w, h: item.h };
+  resizingHandle.value = handle;
+  isDown.value = true;
+}
+
+function endEdit() {
+  isDown.value = false;
+  resizingHandle.value = null;
+  startPoint = null;
+  startGridPoint = null;
+  editingItem = null;
+}
+
 function startMove(event: GridPlanPointerEvent) {
   if (props.readonly || !isPlacedItem(entity.value) || !SVG.value) return;
-  const pointer = "touches" in event ? event.touches[0] : event;
+  const pointer = pointerOf(event);
   startPoint = { x: pointer.clientX, y: pointer.clientY };
   startGridPoint = getSVGCoords(event, SVG.value);
-  editingItem = entity.value;
-  initialDimensions.value = {
-    x: entity.value.x,
-    y: entity.value.y,
-    w: entity.value.w,
-    h: entity.value.h,
-  };
   hasDragged = false;
   suppressClick = false;
-  isDown.value = true;
+  beginEdit(entity.value, null);
 }
 
 function clickActive() {
@@ -199,31 +210,17 @@ function clickActive() {
 
 function getSVGCoords(evt: GridPlanPointerEvent, svg: SVGSVGElement) {
   const pt = svg.createSVGPoint();
-  if ("touches" in evt && evt.touches.length) {
-    pt.x = evt.touches[0].clientX;
-    pt.y = evt.touches[0].clientY;
-  } else {
-    pt.x = (evt as MouseEvent).clientX;
-    pt.y = (evt as MouseEvent).clientY;
-  }
-
-  const svgMatrix = svg.getScreenCTM();
-  const transformedPt = pt.matrixTransform(svgMatrix!.inverse());
-
-  return {
-    x: transformedPt.x,
-    y: transformedPt.y,
-  };
-}
-
-function clamp(value: number, min: number, max: number) {
-  return Math.min(Math.max(value, min), max);
+  const pointer = pointerOf(evt);
+  pt.x = pointer.clientX;
+  pt.y = pointer.clientY;
+  const { x, y } = pt.matrixTransform(svg.getScreenCTM()!.inverse());
+  return { x, y };
 }
 
 function move(e: GridPlanPointerEvent) {
   if (!isDown.value || props.readonly || !isPlacedItem(entity.value)) return;
 
-  const pointer = "touches" in e ? e.touches[0] : e;
+  const pointer = pointerOf(e);
   if (
     startPoint &&
     Math.hypot(pointer.clientX - startPoint.x, pointer.clientY - startPoint.y) >
@@ -235,56 +232,38 @@ function move(e: GridPlanPointerEvent) {
   e.preventDefault();
 
   const coordinates = getSVGCoords(e, SVG.value!);
-
-  const rounded = {
-    x: Math.round(coordinates.x),
-    y: Math.round(coordinates.y),
-  };
+  const start = initialDimensions.value;
 
   if (resizingHandle.value) {
-    resizeEntity(rounded);
+    const next = editFootprint(
+      start,
+      { x: Math.round(coordinates.x), y: Math.round(coordinates.y) },
+      resizingHandle.value,
+      props.config,
+    );
+    if (canPlace({ ...entity.value, ...next }, props.items, props.config))
+      Object.assign(entity.value, next);
   } else {
-    const newX = clamp(
-      Math.round(initialDimensions.value.x + coordinates.x - startGridPoint!.x),
-      0,
-      width.value - entity.value.w,
+    const { x, y } = editFootprint(
+      start,
+      {
+        x: start.x + coordinates.x - startGridPoint!.x,
+        y: start.y + coordinates.y - startGridPoint!.y,
+      },
+      null,
+      props.config,
     );
-
-    const newY = clamp(
-      Math.round(initialDimensions.value.y + coordinates.y - startGridPoint!.y),
-      0,
-      height.value - entity.value.h,
-    );
-
-    if (isColliding(newX, newY, entity.value.w, entity.value.h)) return;
-
-    entity.value.x = newX;
-    entity.value.y = newY;
+    const next = { ...entity.value, x, y };
+    if (overlapsAny(next, props.items)) return;
+    entity.value.x = x;
+    entity.value.y = y;
   }
-}
-
-function isColliding(x: number, y: number, w: number, h: number) {
-  for (let i = 0; i < w; i += 1) {
-    for (let j = 0; j < h; j += 1) {
-      if (walls.value.some((wall) => wall.x === x + i && wall.y === y + j)) {
-        return true;
-      }
-    }
-  }
-  return false;
-}
-
-function isOverflowing(x: number, y: number, w: number, h: number) {
-  return x + w > width.value || y + h > height.value || x < 0 || y < 0;
 }
 
 function drop() {
   if (!isDown.value || props.readonly || !isPlacedItem(entity.value)) return;
-  isDown.value = false;
-  resizingHandle.value = null;
   suppressClick = hasDragged;
-  startPoint = null;
-  editingItem = null;
+  endEdit();
   if (
     (["x", "y", "w", "h"] as const).some(
       (key) => entity.value[key] !== initialDimensions.value[key],
@@ -297,11 +276,7 @@ function drop() {
 function cancelEditing() {
   if (!isDown.value) return;
   if (editingItem) Object.assign(editingItem, initialDimensions.value);
-  isDown.value = false;
-  resizingHandle.value = null;
-  startPoint = null;
-  startGridPoint = null;
-  editingItem = null;
+  endEdit();
   suppressClick = false;
 }
 watch(
@@ -318,31 +293,7 @@ function startResize(handle: GridPlanResizeHandle) {
   if (props.readonly || !isPlacedItem(entity.value)) return;
   startPoint = null;
   hasDragged = true;
-  isDown.value = true;
-  resizingHandle.value = handle;
-  editingItem = entity.value;
-  initialDimensions.value = {
-    x: entity.value.x,
-    y: entity.value.y,
-    w: entity.value.w,
-    h: entity.value.h,
-  };
-}
-
-function resizeEntity(coordinates: GridPlanPoint) {
-  if (!isPlacedItem(entity.value)) return;
-  const next = editFootprint(
-    initialDimensions.value,
-    coordinates,
-    resizingHandle.value,
-    props.config,
-  );
-  if (
-    !isColliding(next.x, next.y, next.w, next.h) &&
-    !isOverflowing(next.x, next.y, next.w, next.h)
-  ) {
-    Object.assign(entity.value, next);
-  }
+  beginEdit(entity.value, handle);
 }
 
 const deleteButtonFocused = ref(false);
@@ -413,14 +364,7 @@ const deleteControl = ref<SVGGElement | null>(null);
 function tooltipObstacles() {
   const rect = deleteControl.value?.getBoundingClientRect();
   if (!rect || (!rect.width && !rect.height)) return [];
-  return [
-    {
-      left: rect.left - OBSTACLE_MARGIN,
-      right: rect.right + OBSTACLE_MARGIN,
-      top: rect.top - OBSTACLE_MARGIN,
-      bottom: rect.bottom + OBSTACLE_MARGIN,
-    },
-  ];
+  return [inflateRect(rect, OBSTACLE_MARGIN)];
 }
 
 // Client rect of the tooltip item, from the same layout-based frame as the
@@ -453,11 +397,11 @@ function tooltipAnchor() {
 }
 
 const itemNameFontSizeRatio = computed(
-  () => props.config.itemNameFontSizeRatio ?? 0.4,
+  () => props.config.itemNameFontSizeRatio,
 );
 
 const itemCoordinatesFontSizeRatio = computed(
-  () => props.config.itemCoordinatesFontSizeRatio ?? 0.4,
+  () => props.config.itemCoordinatesFontSizeRatio,
 );
 
 const infoItems = computed(() => {
@@ -500,7 +444,7 @@ const labelContent = computed(() => {
     longest(gridCoordinates.value.abs),
     longest(gridCoordinates.value.ord),
   );
-  const separator = props.config.coordinatesRangeSeparator ?? ", ";
+  const separator = props.config.coordinatesRangeSeparator;
   return {
     names: names.map((text) => ({ text, size: itemNameFontSizeRatio.value })),
     coordinates: {
@@ -675,11 +619,7 @@ const htmlLayer = computed(() => {
             1,
             32,
           ),
-          opacity: String(
-            entity.value.id !== undefined && entity.value.id !== item.id
-              ? props.config.nonSelectedOpacity
-              : 1,
-          ),
+          opacity: String(itemOpacity(item)),
         },
       });
     }
@@ -743,7 +683,7 @@ const horizontalMargin = computed(() => {
   return Math.max(
     2,
     (widest - width.value) / 2 + LABEL_PADDING,
-    (props.config.handleSize ?? 0.3) / 2 + 0.25,
+    props.config.handleSize / 2 + 0.25,
   );
 });
 
@@ -760,7 +700,7 @@ function infoLabelX(item: GridPlanPlacedItem) {
 const viewBoxRect = computed(() => {
   const horizontal = horizontalMargin.value;
   const top =
-    Math.max(2, (props.config.handleSize ?? 0.3) / 2 + 0.25) +
+    Math.max(2, props.config.handleSize / 2 + 0.25) +
     Math.max(
       0,
       -props.config.itemNameOffsetY,
@@ -973,16 +913,6 @@ function getItemFill(item: GridPlanPlacedItem) {
         :fill="config.theme === 'light' ? '#2563EB20' : '#FFFFFF20'"
       />
 
-      <!-- WALLS -->
-      <rect
-        v-for="wall in walls"
-        :x="wall.x"
-        :y="wall.y"
-        :height="1"
-        :width="1"
-        fill="transparent"
-      />
-
       <rect
         v-for="placedItem in inactiveItems"
         :x="placedItem.x"
@@ -1001,10 +931,7 @@ function getItemFill(item: GridPlanPlacedItem) {
         class="grid-plan-item"
         :data-item-id="placedItem.id"
         :style="{
-          opacity:
-            entity.id !== undefined && entity.id !== placedItem.id
-              ? config.nonSelectedOpacity
-              : 1,
+          opacity: itemOpacity(placedItem),
           cursor: itemCursor(placedItem),
         }"
       />
@@ -1092,7 +1019,7 @@ function getItemFill(item: GridPlanPlacedItem) {
           :font-size="0.6"
           :fill="placedItem.iconColor || config.iconColor"
           text-anchor="middle"
-          :style="`opacity:${entity.id !== undefined ? (entity.id === placedItem.id ? '1' : config.nonSelectedOpacity) : '1'}; pointer-events: none; user-select: none`"
+          :style="`opacity:${itemOpacity(placedItem)}; pointer-events: none; user-select: none`"
         >
           <slot
             name="componentText"
@@ -1111,10 +1038,7 @@ function getItemFill(item: GridPlanPlacedItem) {
           aria-hidden="true"
           :style="{
             color: placedItem.iconColor || config.iconColor,
-            opacity:
-              entity.id !== undefined && entity.id !== placedItem.id
-                ? config.nonSelectedOpacity
-                : 1,
+            opacity: itemOpacity(placedItem),
             pointerEvents: 'none',
           }"
         >
@@ -1158,52 +1082,18 @@ function getItemFill(item: GridPlanPlacedItem) {
       <!-- HANDLES -->
       <g v-if="entity.x !== undefined && !readonly">
         <rect
-          :x="entity.x - config.handleSize / 2"
-          :y="entity.y - config.handleSize / 2"
+          v-for="[handle, dx, dy, cursor] in RESIZE_HANDLES"
+          :key="handle"
+          :x="entity.x + dx * entity.w - config.handleSize / 2"
+          :y="entity.y + dy * entity.h - config.handleSize / 2"
           :fill="config.handleFill"
           :stroke="config.gridFill"
           :stroke-width="config.handleSize / 10"
           :height="config.handleSize"
           :width="config.handleSize"
-          @mousedown.prevent="startResize('top-left')"
-          @touchstart.prevent="startResize('top-left')"
-          style="cursor: nwse-resize"
-        />
-        <rect
-          :x="entity.x + entity.w - config.handleSize / 2"
-          :y="entity.y - config.handleSize / 2"
-          :fill="config.handleFill"
-          :stroke="config.gridFill"
-          :stroke-width="config.handleSize / 10"
-          :height="config.handleSize"
-          :width="config.handleSize"
-          @mousedown.prevent="startResize('top-right')"
-          @touchstart.prevent="startResize('top-right')"
-          style="cursor: nesw-resize"
-        />
-        <rect
-          :x="entity.x - config.handleSize / 2"
-          :y="entity.y + entity.h - config.handleSize / 2"
-          :fill="config.handleFill"
-          :stroke="config.gridFill"
-          :stroke-width="config.handleSize / 10"
-          :height="config.handleSize"
-          :width="config.handleSize"
-          @mousedown.prevent="startResize('bottom-left')"
-          @touchstart.prevent="startResize('bottom-left')"
-          style="cursor: nesw-resize"
-        />
-        <rect
-          :x="entity.x + entity.w - config.handleSize / 2"
-          :y="entity.y + entity.h - config.handleSize / 2"
-          :fill="config.handleFill"
-          :stroke="config.gridFill"
-          :stroke-width="config.handleSize / 10"
-          :height="config.handleSize"
-          :width="config.handleSize"
-          @mousedown.prevent="startResize('bottom-right')"
-          @touchstart.prevent="startResize('bottom-right')"
-          style="cursor: nwse-resize"
+          @mousedown.prevent="startResize(handle)"
+          @touchstart.prevent="startResize(handle)"
+          :style="`cursor: ${cursor}`"
         />
       </g>
 
@@ -1247,7 +1137,7 @@ function getItemFill(item: GridPlanPlacedItem) {
           style="pointer-events: none"
         >
           <path
-            d="M3 6H21 M9 6V3H15V6 M5 6L6 21H18L19 6 M10 10V17 M14 10V17"
+            :d="DELETE_ICON_PATH"
             stroke="white"
             stroke-width="2"
             fill="none"

@@ -36,7 +36,12 @@ import {
   RepeatWrapping,
   SRGBColorSpace,
 } from "three";
-import type { Object3D, Texture, ColorRepresentation } from "three";
+import type {
+  Object3D,
+  Texture,
+  ColorRepresentation,
+  Intersection,
+} from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import {
   CSS2DRenderer,
@@ -61,11 +66,14 @@ import type {
 import { isDeletable, isLocked, isPlacedItem } from "../types";
 import { useItemKeyboard } from "../composables/useItemKeyboard";
 import ItemTooltip from "./ItemTooltip.vue";
-import { convertColorToHex } from "../lib";
+import { convertColorToHex } from "../lib/color";
 import { positionDeleteButton } from "../lib/delete-button-position";
 import { containerScale } from "../lib/container-scale";
-import { canPlace, editFootprint } from "../lib/grid3d-edit";
+import { RESIZE_HANDLES, canPlace, editFootprint } from "../lib/grid3d-edit";
 import { resolveGridIcon } from "../lib/grid-icon";
+import { inflateRect } from "../lib/tooltip-position";
+import type { TooltipAnchor } from "../lib/tooltip-position";
+import { DELETE_ICON_PATH } from "../icons";
 
 const emit = defineEmits<GridViewEvents>();
 
@@ -115,30 +123,27 @@ function projectedItemBounds(item: GridPlanPlacedItem | null) {
   if (!item || !camera || !canvas.value) return null;
   camera.updateMatrixWorld();
   const bounds = canvas.value!.getBoundingClientRect();
-  const points = [];
+  let minX = Infinity,
+    maxX = -Infinity,
+    minY = Infinity,
+    maxY = -Infinity,
+    visible = false;
   for (const x of [item.x, item.x + item.w])
     for (const y of [0, item.depth ?? 1])
       for (const z of [item.y, item.y + item.h]) {
-        points.push(
-          new Vector3(x - width.value / 2, y, z - height.value / 2).project(
-            camera,
-          ),
-        );
+        const point = new Vector3(...toScene(x, y, z)).project(camera);
+        minX = Math.min(minX, point.x);
+        maxX = Math.max(maxX, point.x);
+        minY = Math.min(minY, point.y);
+        maxY = Math.max(maxY, point.y);
+        if (point.z >= -1 && point.z <= 1) visible = true;
       }
-  if (points.every((point) => point.z < -1 || point.z > 1)) return null;
+  if (!visible) return null;
   return {
-    left:
-      bounds.left +
-      ((Math.min(...points.map((p) => p.x)) + 1) * bounds.width) / 2,
-    right:
-      bounds.left +
-      ((Math.max(...points.map((p) => p.x)) + 1) * bounds.width) / 2,
-    top:
-      bounds.top +
-      ((1 - Math.max(...points.map((p) => p.y))) * bounds.height) / 2,
-    bottom:
-      bounds.top +
-      ((1 - Math.min(...points.map((p) => p.y))) * bounds.height) / 2,
+    left: bounds.left + ((minX + 1) * bounds.width) / 2,
+    right: bounds.left + ((maxX + 1) * bounds.width) / 2,
+    top: bounds.top + ((1 - maxY) * bounds.height) / 2,
+    bottom: bounds.top + ((1 - minY) * bounds.height) / 2,
   };
 }
 function tooltipObstacles() {
@@ -147,14 +152,7 @@ function tooltipObstacles() {
   const rect = button.getBoundingClientRect();
   if (!rect.width && !rect.height) return [];
   // Leave room for the button's focus ring.
-  return [
-    {
-      left: rect.left - 4,
-      right: rect.right + 4,
-      top: rect.top - 4,
-      bottom: rect.bottom + 4,
-    },
-  ];
+  return [inflateRect(rect, 4)];
 }
 
 function positionDeleteControl() {
@@ -213,6 +211,51 @@ const { axisSpans, cellCoordinates, itemCoordinates } = useGridCoordinates(
   () => props.config,
 );
 
+/** Grid position (x, z in grid units, from the top-left) to scene coordinates. */
+function toScene(x: number, y: number, z: number): [number, number, number] {
+  return [x - width.value / 2, y, z - height.value / 2];
+}
+function itemCenter(item: GridPlanPlacedItem, y: number) {
+  return toScene(item.x + item.w / 2, y, item.y + item.h / 2);
+}
+/** A config color as an opaque #rrggbb, for three.js. */
+function opaqueHex(color: string, fallback: string) {
+  return (convertColorToHex(color) ?? fallback).slice(0, -2);
+}
+/** A text label for CSS2DRenderer, styled from the config. */
+function createLabel(className: string, text: string, paddingBottom: string) {
+  const element = document.createElement("div");
+  element.className = className;
+  element.textContent = text;
+  Object.assign(element.style, {
+    color: props.config.tooltipColor,
+    fontFamily: props.config.fontFamily,
+    whiteSpace: "nowrap",
+    textShadow:
+      props.config.theme === "light"
+        ? "0 1px 3px #ffffff"
+        : "0 1px 3px #000000",
+    paddingBottom,
+    pointerEvents: "none",
+  });
+  return element;
+}
+/** The item under a hit: the item itself, or the item a grip resizes. */
+function hitItem(hit: Intersection | undefined): GridPlanPlacedItem | null {
+  const data = hit?.object.userData;
+  return data?.handle
+    ? data.item
+    : data?.w
+      ? (data as GridPlanPlacedItem)
+      : null;
+}
+function floorCell(hit: Intersection) {
+  return {
+    x: Math.floor(hit.point.x + width.value / 2),
+    y: Math.floor(hit.point.z + height.value / 2),
+  };
+}
+
 function createRectGrid(w: number, h: number, color: ColorRepresentation) {
   const vertices = [];
   for (let x = 0; x <= w; x += 1) {
@@ -251,35 +294,18 @@ function createWalls(w: number, h: number) {
     roughness: 0.8,
   });
 
-  const left = new Mesh(
-    new BoxGeometry(thickness, wallHeight, h + thickness * 2),
-    material,
-  );
-  left.position.set(-w / 2 - thickness / 2, wallHeight / 2, 0);
-  left.userData = { isWall: true };
-
-  const right = new Mesh(
-    new BoxGeometry(thickness, wallHeight, h + thickness * 2),
-    material,
-  );
-  right.position.set(w / 2 + thickness / 2, wallHeight / 2, 0);
-  right.userData = { isWall: true };
-
-  const front = new Mesh(
-    new BoxGeometry(w + thickness * 2, wallHeight, thickness),
-    material,
-  );
-  front.position.set(0, wallHeight / 2, -h / 2 - thickness / 2);
-  front.userData = { isWall: true };
-
-  const back = new Mesh(
-    new BoxGeometry(w + thickness * 2, wallHeight, thickness),
-    material,
-  );
-  back.position.set(0, wallHeight / 2, h / 2 + thickness / 2);
-  back.userData = { isWall: true };
-
-  walls.add(left, right, front, back);
+  // [width, depth, x, z] of the left, right, front and back walls.
+  for (const [sx, sz, x, z] of [
+    [thickness, h + thickness * 2, -w / 2 - thickness / 2, 0],
+    [thickness, h + thickness * 2, w / 2 + thickness / 2, 0],
+    [w + thickness * 2, thickness, 0, -h / 2 - thickness / 2],
+    [w + thickness * 2, thickness, 0, h / 2 + thickness / 2],
+  ]) {
+    const wall = new Mesh(new BoxGeometry(sx, wallHeight, sz), material);
+    wall.position.set(x, wallHeight / 2, z);
+    wall.userData = { isWall: true };
+    walls.add(wall);
+  }
   return walls;
 }
 
@@ -368,11 +394,7 @@ function createItemIcon(item: GridPlanPlacedItem) {
     }),
   );
   mesh.rotation.x = -Math.PI / 2;
-  mesh.position.set(
-    item.x + item.w / 2 - width.value / 2,
-    (item.depth ?? 1) + 0.01,
-    item.y + item.h / 2 - height.value / 2,
-  );
+  mesh.position.set(...itemCenter(item, (item.depth ?? 1) + 0.01));
   return mesh;
 }
 
@@ -381,9 +403,7 @@ function populateScene() {
   disposeObject(scene);
   scene.clear();
   scene.background = new Color(
-    (
-      convertColorToHex(props.config.coordinatesBackground) ?? "#000000ff"
-    ).slice(0, -2),
+    opaqueHex(props.config.coordinatesBackground, "#000000ff"),
   );
   renderer.shadowMap.enabled = props.config.useShadow;
   const light = new DirectionalLight(0xffffff, 1);
@@ -409,13 +429,11 @@ function populateScene() {
   gridHelper = createRectGrid(
     width.value,
     height.value,
-    (convertColorToHex(props.config.gridStroke) ?? "#000000ff").slice(0, -2),
+    opaqueHex(props.config.gridStroke, "#000000ff"),
   );
 
   scene.add(gridHelper);
-  renderItems();
-  addFloor();
-  addWalls();
+  rebuildItems();
   positionDeleteControl();
   renderer.render(scene, camera);
   css3dRenderer.render(scene, camera);
@@ -513,10 +531,7 @@ function addWalls() {
 const addFloor = () => {
   const floorGeometry = new PlaneGeometry(width.value, height.value);
   const floorMaterial = new MeshStandardMaterial({
-    color: (convertColorToHex(props.config.gridFill) ?? "#000000ff").slice(
-      0,
-      -2,
-    ),
+    color: opaqueHex(props.config.gridFill, "#000000ff"),
     side: DoubleSide,
     opacity: 0.5,
     transparent: true,
@@ -563,22 +578,15 @@ const renderItems = () => {
 
       if (activeEntity.value && item === activeEntity.value) {
         material.emissive = new Color(
-          (
-            convertColorToHex(props.config.gridHighlightColor) ?? "#ffffffff"
-          ).slice(0, -2),
+          opaqueHex(props.config.gridHighlightColor, "#ffffffff"),
         );
         material.emissiveIntensity = 0.5;
 
-        const labelDiv = document.createElement("div");
-        labelDiv.className = "grid-plan-grid-3d-label";
-        labelDiv.textContent = `${activeEntity.value.description ?? ""} (${itemCoordinates(item)})`;
-        labelDiv.style.color = props.config.tooltipColor;
-        labelDiv.style.fontFamily = props.config.fontFamily;
-        labelDiv.style.whiteSpace = "nowrap";
-        labelDiv.style.textShadow =
-          props.config.theme === "light"
-            ? "0 1px 3px #ffffff"
-            : "0 1px 3px #000000";
+        const labelDiv = createLabel(
+          "grid-plan-grid-3d-label",
+          `${activeEntity.value.description ?? ""} (${itemCoordinates(item)})`,
+          "",
+        );
         const selectionDiv = document.createElement("div");
         selectionDiv.className = "grid-plan-grid-3d-selection";
         const selectionContent = document.createElement("div");
@@ -598,11 +606,7 @@ const renderItems = () => {
         // Spacing stays in pixels as the camera rotates or zooms.
         label.center.set(0.5, 1);
         selectionDiv.style.pointerEvents = "none";
-        label.position.set(
-          item.x + item.w / 2 - width.value / 2,
-          item.depth ?? 1,
-          item.y + item.h / 2 - height.value / 2,
-        );
+        label.position.set(...itemCenter(item, item.depth ?? 1));
         scene.add(label);
 
         if (!props.readonly && isDeletable(item)) {
@@ -644,11 +648,7 @@ const renderItems = () => {
       }
 
       const cube = new Mesh(geometry, material);
-      cube.position.set(
-        item.x + item.w / 2 - width.value / 2,
-        (item.depth ?? 1) / 2,
-        item.y + item.h / 2 - height.value / 2,
-      );
+      cube.position.set(...itemCenter(item, (item.depth ?? 1) / 2));
       cube.castShadow = true;
       cube.receiveShadow = true;
       cube.userData = item;
@@ -679,24 +679,21 @@ const renderItems = () => {
         nextIconTargets.push({ item, target });
       }
       if (!props.readonly && item.id === activeEntity.value?.id) {
-        const size = Math.max(0.15, props.config.handleSize ?? 0.3);
-        for (const [handle, x, z] of [
-          ["top-left", item.x, item.y],
-          ["top-right", item.x + item.w, item.y],
-          ["bottom-left", item.x, item.y + item.h],
-          ["bottom-right", item.x + item.w, item.y + item.h],
-        ] as const) {
+        const size = Math.max(0.15, props.config.handleSize);
+        for (const [handle, dx, dz] of RESIZE_HANDLES) {
           const grip = new Mesh(
             new BoxGeometry(size, size, size),
             new MeshStandardMaterial({
-              color: props.config.handleFill ?? "#ffffff",
+              color: props.config.handleFill,
               depthTest: false,
             }),
           );
           grip.position.set(
-            x - width.value / 2,
-            item.depth ?? 1,
-            z - height.value / 2,
+            ...toScene(
+              item.x + dx * item.w,
+              item.depth ?? 1,
+              item.y + dz * item.h,
+            ),
           );
           grip.renderOrder = 1;
           grip.userData = { handle, item };
@@ -710,6 +707,14 @@ const renderItems = () => {
     showHoverInfo(focusedItem.value ?? props.hintedItem);
   positionDeleteControl();
 };
+
+// renderItems() drops everything after the lights and grid, floor and walls
+// included, so they are added back after the items.
+function rebuildItems() {
+  renderItems();
+  addFloor();
+  addWalls();
+}
 
 const animate = () => {
   frameId = requestAnimationFrame(animate);
@@ -782,11 +787,7 @@ function showGridHover(cell: GridPlanPoint) {
   hoverCell = new Group();
   hoverCell.name = "grid-plan-grid-3d-cell-hover";
   hoverCell.userData.cell = cell;
-  hoverCell.position.set(
-    cell.x + 0.5 - width.value / 2,
-    0.01,
-    cell.y + 0.5 - height.value / 2,
-  );
+  hoverCell.position.set(...toScene(cell.x + 0.5, 0.01, cell.y + 0.5));
 
   function addPlane(
     w: number,
@@ -843,19 +844,13 @@ function showGridHover(cell: GridPlanPoint) {
   outline.position.y = 0.02;
   hoverCell.add(outline);
 
-  const element = document.createElement("div");
-  element.className = "grid-plan-grid-3d-cell-coordinates";
-  element.textContent = cellCoordinates(cell.x, cell.y);
-  Object.assign(element.style, {
-    color: props.config.tooltipColor,
-    fontFamily: props.config.fontFamily,
-    whiteSpace: "nowrap",
-    textShadow:
-      props.config.theme === "light" ? "0 1px 3px #fff" : "0 1px 3px #000",
-    paddingBottom: "12px",
-  });
-  const label = new CSS2DObject(element);
-  element.style.pointerEvents = "none";
+  const label = new CSS2DObject(
+    createLabel(
+      "grid-plan-grid-3d-cell-coordinates",
+      cellCoordinates(cell.x, cell.y),
+      "12px",
+    ),
+  );
   label.center.set(0.5, 1);
   label.position.y = 0.03;
   hoverCell.add(label);
@@ -874,27 +869,15 @@ function showHoverInfo(item: GridPlanPlacedItem | null | undefined) {
   }
   if (hoverLabel?.userData.item === item) return;
   clearHoverInfo();
-  const element = document.createElement("div");
-  element.className = "grid-plan-grid-3d-label grid-plan-grid-3d-hover-info";
-  element.textContent = `${item.description ?? ""} (${itemCoordinates(item)})`;
-  Object.assign(element.style, {
-    whiteSpace: "nowrap",
-    color: props.config.tooltipColor,
-    fontFamily: props.config.fontFamily,
-    textShadow:
-      props.config.theme === "light"
-        ? "0 1px 3px #ffffff"
-        : "0 1px 3px #000000",
-    paddingBottom: "20px",
-  });
-  hoverLabel = new CSS2DObject(element);
-  element.style.pointerEvents = "none";
-  hoverLabel.center.set(0.5, 1);
-  hoverLabel.position.set(
-    item.x + item.w / 2 - width.value / 2,
-    item.depth ?? 1,
-    item.y + item.h / 2 - height.value / 2,
+  hoverLabel = new CSS2DObject(
+    createLabel(
+      "grid-plan-grid-3d-label grid-plan-grid-3d-hover-info",
+      `${item.description ?? ""} (${itemCoordinates(item)})`,
+      "20px",
+    ),
   );
+  hoverLabel.center.set(0.5, 1);
+  hoverLabel.position.set(...itemCenter(item, item.depth ?? 1));
   hoverLabel.userData.item = item;
   scene.add(hoverLabel);
 }
@@ -913,9 +896,7 @@ function onPointerDown(event: PointerEvent) {
   };
   canvas.value!.setPointerCapture(event.pointerId);
   const hit = hits.find((hit) => hit.object.userData.handle) ?? hits[0];
-  const item =
-    hit?.object.userData.item ??
-    (hit?.object.userData.w ? hit.object.userData : null);
+  const item = hitItem(hit);
   // Locked items are only clicked: finishPointer sends itemClick.
   if (!item || props.readonly || isLocked(item)) return;
   const handle = hit.object.userData.handle;
@@ -966,24 +947,18 @@ function onPointerMove(event: PointerEvent) {
   }
   const hit = hits[0];
   // Items that can be dragged show "move"; others show their own cursor.
-  const hitItem = hit?.object.userData.w ? hit.object.userData : null;
+  const hovered = hitItem(hit);
   canvas.value!.style.cursor = hit?.object.userData.handle
     ? "nwse-resize"
-    : hitItem && !props.readonly && !isLocked(hitItem)
+    : hovered && !props.readonly && !isLocked(hovered)
       ? "move"
-      : typeof hitItem?.cursor === "string" && hitItem.cursor
-        ? hitItem.cursor
+      : typeof hovered?.cursor === "string" && hovered.cursor
+        ? hovered.cursor
         : "default";
-  const hovered = hit?.object.userData.w
-    ? hit.object.userData
-    : hit?.object.userData.item;
   showHoverInfo(gesture ? null : (hovered ?? props.hintedItem));
   if (hovered) emit("hoverItem", hovered);
   if (hit?.object.userData.isFloor && !gesture && !props.readonly) {
-    const cell = {
-      x: Math.floor(hit.point.x + width.value / 2),
-      y: Math.floor(hit.point.z + height.value / 2),
-    };
+    const cell = floorCell(hit);
     showGridHover(cell);
     if (hoverCell) emit("hoverSquare", cell);
   } else clearGridHover();
@@ -1020,18 +995,15 @@ function finishPointer(
   if (cancelled || moved) return;
   if (event.clientX === undefined || event.clientY === undefined) return;
   const hit = hitTest({ clientX: event.clientX, clientY: event.clientY })[0];
-  const hitItem = hit?.object.userData;
-  if (isPlacedItem(hitItem)) {
-    emit("itemClick", hitItem);
-    if (props.readonly || isLocked(hitItem)) return;
-    if (hitItem.id === activeEntity.value?.id) emit("unselect");
-    else emit("selectItem", hitItem);
+  const clicked = hit?.object.userData;
+  if (isPlacedItem(clicked)) {
+    emit("itemClick", clicked);
+    if (props.readonly || isLocked(clicked)) return;
+    if (clicked.id === activeEntity.value?.id) emit("unselect");
+    else emit("selectItem", clicked);
   } else if (props.readonly) return;
   else if (hit?.object.userData.isFloor) {
-    const cell = {
-      x: Math.floor(hit.point.x + width.value / 2),
-      y: Math.floor(hit.point.z + height.value / 2),
-    };
+    const cell = floorCell(hit);
     if (canPlace({ ...cell, w: 1, h: 1 }, props.items, props.config))
       emit("triggerAction", cell);
   } else emit("unselect");
@@ -1055,11 +1027,7 @@ function onKeyDown(event: KeyboardEvent) {
   }
   navigateItems(event);
 }
-watch(focusedItem, () => {
-  renderItems();
-  addFloor();
-  addWalls();
-});
+watch(focusedItem, rebuildItems);
 
 function changeDepth(event: Event) {
   const depth = Number((event.target as HTMLInputElement).value);
@@ -1120,18 +1088,14 @@ watch(
   () => props.readonly,
   () => {
     if (gesture) finishPointer({ pointerId: gesture.pointerId }, true);
-    renderItems();
-    addFloor();
-    addWalls();
+    rebuildItems();
   },
 );
 
 watch(
   () => props.items,
   () => {
-    renderItems();
-    addFloor();
-    addWalls();
+    rebuildItems();
   },
   { deep: true },
 );
@@ -1140,9 +1104,7 @@ watch(
   () => {
     if (drag && drag.item !== activeEntity.value && gesture)
       finishPointer({ pointerId: gesture.pointerId }, true);
-    renderItems();
-    addFloor();
-    addWalls();
+    rebuildItems();
   },
   { deep: true },
 );
@@ -1280,7 +1242,7 @@ watch(
             focusable="false"
           >
             <path
-              d="M3 6H21 M9 6V3H15V6 M5 6L6 21H18L19 6 M10 10V17 M14 10V17"
+              :d="DELETE_ICON_PATH"
               fill="none"
               stroke="currentColor"
               stroke-width="2"

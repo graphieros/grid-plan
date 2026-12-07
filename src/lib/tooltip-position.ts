@@ -16,6 +16,18 @@ export interface TooltipLayout {
   maxWidth: number;
   maxHeight: number;
 }
+/** `rect` grown by `margin` on every side. */
+export function inflateRect(
+  rect: TooltipAnchor,
+  margin: number,
+): TooltipAnchor {
+  return {
+    left: rect.left - margin,
+    right: rect.right + margin,
+    top: rect.top - margin,
+    bottom: rect.bottom + margin,
+  };
+}
 const overlaps = (a: TooltipAnchor, b: TooltipAnchor) =>
   a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
 
@@ -110,44 +122,23 @@ export function positionTooltip(
     width: Math.min(size.width, horizontal),
     height: Math.min(size.height, vertical),
   };
-  const anchors = {
-    top: clearAnchor(
-      "top",
-      anchor,
-      center,
-      { ...size, width: across.width },
-      gap,
-      obstacles,
-      arrow,
-    ),
-    bottom: clearAnchor(
-      "bottom",
-      anchor,
-      center,
-      { ...size, width: across.width },
-      gap,
-      obstacles,
-      arrow,
-    ),
-    left: clearAnchor(
-      "left",
-      anchor,
-      center,
-      { ...size, height: across.height },
-      gap,
-      obstacles,
-      arrow,
-    ),
-    right: clearAnchor(
-      "right",
-      anchor,
-      center,
-      { ...size, height: across.height },
-      gap,
-      obstacles,
-      arrow,
-    ),
-  };
+  const sides = ["top", "bottom", "left", "right"] as const;
+  const anchors = Object.fromEntries(
+    sides.map((side) => [
+      side,
+      clearAnchor(
+        side,
+        anchor,
+        center,
+        side === "top" || side === "bottom"
+          ? { ...size, width: across.width }
+          : { ...size, height: across.height },
+        gap,
+        obstacles,
+        arrow,
+      ),
+    ]),
+  ) as Record<GridPlanTooltipPosition, TooltipAnchor>;
   const rooms = {
     top: {
       width: horizontal,

@@ -1,16 +1,9 @@
 <script setup lang="ts">
-import type { GridPlanController, GridPlanMenuSlotProps } from "../types";
-withDefaults(
-  defineProps<{
-    plan: GridPlanController;
-    title?: string;
-    accordion?: boolean;
-  }>(),
-  {
-    title: "Menu",
-    accordion: true,
-  },
-);
+import type { GridPlanControlProps, GridPlanMenuSlotProps } from "../types";
+withDefaults(defineProps<GridPlanControlProps>(), {
+  title: "Menu",
+  accordion: true,
+});
 defineSlots<{ default?: (scope: GridPlanMenuSlotProps) => unknown }>();
 </script>
 
