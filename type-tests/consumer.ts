@@ -68,7 +68,10 @@ const lockedItem: GridPlanItem = {
   typeId: 1,
   locked: true,
   deletable: false,
+  cursor: "pointer",
 };
+// @ts-expect-error cursor is a CSS value string
+const badCursor: GridPlanItem = { typeId: 1, cursor: true };
 // @ts-expect-error locked is a boolean
 const badLocked: GridPlanItem = { typeId: 1, locked: "yes" };
 const iconName: GridPlanIconName = "server";

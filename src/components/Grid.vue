@@ -34,6 +34,14 @@ function selectItem(item: GridPlanPlacedItem) {
   emit("selectItem", item);
 }
 
+// An item's own CSS cursor, where grid-plan shows none of its own: the
+// selected item shows "move" instead. Unset means the browser default.
+function itemCursor(item: GridPlanPlacedItem) {
+  return typeof item.cursor === "string" && item.cursor
+    ? item.cursor
+    : undefined;
+}
+
 // A click on an item that isn't selected: itemClick always, then select.
 function clickItem(item: GridPlanPlacedItem) {
   emit("itemClick", item);
@@ -990,7 +998,15 @@ function getItemFill(item: GridPlanPlacedItem) {
         "
         @mouseleave="hoveredItem = null"
         @click="clickItem(placedItem)"
-        :style="`opacity:${entity.id !== undefined ? (entity.id === placedItem.id ? '1' : config.nonSelectedOpacity) : '1'}`"
+        class="grid-plan-item"
+        :data-item-id="placedItem.id"
+        :style="{
+          opacity:
+            entity.id !== undefined && entity.id !== placedItem.id
+              ? config.nonSelectedOpacity
+              : 1,
+          cursor: itemCursor(placedItem),
+        }"
       />
 
       <defs>
@@ -1051,7 +1067,9 @@ function getItemFill(item: GridPlanPlacedItem) {
         @mousedown="startMove"
         @touchstart="startMove"
         @click="clickActive"
-        :style="`cursor: ${readonly ? 'default' : 'move'}; ${config.useShadow ? '-webkit-filter: drop-shadow(0px 1px 0.5px rgba(0, 0, 0, 0.6)); filter: drop-shadow(0px 0px 0.5px rgba(0, 0, 0, 0.6))' : ''}`"
+        class="grid-plan-item grid-plan-item--selected"
+        :data-item-id="entity.id"
+        :style="`cursor: move; ${config.useShadow ? '-webkit-filter: drop-shadow(0px 1px 0.5px rgba(0, 0, 0, 0.6)); filter: drop-shadow(0px 0px 0.5px rgba(0, 0, 0, 0.6))' : ''}`"
       />
 
       <g v-if="config.useGradient && entity.x !== undefined">

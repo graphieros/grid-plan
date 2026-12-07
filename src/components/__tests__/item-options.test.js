@@ -327,6 +327,65 @@ describe("layout variables", () => {
   });
 });
 
+describe("item cursor", () => {
+  const rectOf = (wrapper, id) =>
+    wrapper.find(`rect.grid-plan-item[data-item-id="${id}"]`);
+
+  test("applies to items, except where grid-plan shows its own", async () => {
+    const wrapper = mountPlan({
+      availableTypes: [
+        ...types,
+        { typeId: 2, description: "Server", cursor: "zoom-in" },
+      ],
+      placedItems: [
+        rack({ locked: true, cursor: "pointer" }),
+        { ...other, cursor: "help" },
+        { id: "wall", typeId: 1, x: 0, y: 8, w: 4, h: 1, locked: true },
+        { id: "server", typeId: 2, x: 10, y: 0, w: 2, h: 2 },
+      ],
+    });
+    await wrapper.vm.$nextTick();
+    expect(rectOf(wrapper, "rack").element.style.cursor).toBe("pointer");
+    expect(rectOf(wrapper, "other").element.style.cursor).toBe("help");
+    expect(rectOf(wrapper, "wall").element.style.cursor).toBe("");
+    // From the type, like the other type fields.
+    expect(rectOf(wrapper, "server").element.style.cursor).toBe("zoom-in");
+    expect(wrapper.findAll("rect.grid-plan-item")).toHaveLength(4);
+
+    // The selected item can be dragged: it shows "move".
+    wrapper.vm.selectItem(wrapper.vm.getItems()[1]);
+    await wrapper.vm.$nextTick();
+    const selected = rectOf(wrapper, "other");
+    expect(selected.classes()).toContain("grid-plan-item--selected");
+    expect(selected.element.style.cursor).toBe("move");
+    expect(wrapper.findAll(`[data-item-id="other"]`)).toHaveLength(1);
+    wrapper.unmount();
+  });
+
+  test("applies in read-only plans", async () => {
+    const wrapper = mountPlan({
+      readonly: true,
+      placedItems: [rack({ cursor: "pointer" }), other],
+    });
+    await wrapper.vm.$nextTick();
+    expect(rectOf(wrapper, "rack").element.style.cursor).toBe("pointer");
+    expect(rectOf(wrapper, "other").element.style.cursor).toBe("");
+    wrapper.unmount();
+  });
+
+  test("shows through slot icons, which take no pointer events", async () => {
+    const wrapper = mountPlan(
+      { placedItems: [rack({ locked: true, cursor: "pointer" })] },
+      { componentIcon: () => h("i", { class: "lib-icon" }) },
+    );
+    await wrapper.vm.$nextTick();
+    const layer = wrapper.find(".grid-plan-icon-layer");
+    expect(layer.find(".lib-icon").exists()).toBe(true);
+    expect(layer.element.style.pointerEvents).toBe("none");
+    wrapper.unmount();
+  });
+});
+
 describe("SVG text spacing", () => {
   test("ignores the page's letter and word spacing", async () => {
     const wrapper = mountPlan();

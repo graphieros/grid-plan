@@ -37,6 +37,8 @@ export interface GridPlanItemType {
   icon?: GridPlanIcon;
   iconColor?: string;
   depth?: number;
+  /** CSS cursor for every item of this type; see GridPlanItem.cursor. */
+  cursor?: string;
   [key: string]: unknown;
 }
 export interface GridPlanItem extends Coordinates, ItemSize {
@@ -54,6 +56,11 @@ export interface GridPlanItem extends Coordinates, ItemSize {
   locked?: boolean;
   /** When false, the item has no delete control and can't be deleted. */
   deletable?: boolean;
+  /**
+   * CSS cursor over the item, where grid-plan shows none of its own: items
+   * that can be dragged or resized keep "move" and the resize cursors.
+   */
+  cursor?: string;
   [key: string]: unknown;
 }
 export type GridPlanFootprint = { x: number; y: number; w: number; h: number };

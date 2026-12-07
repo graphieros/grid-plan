@@ -609,6 +609,22 @@ describe("3D editor interactions", () => {
     expect(wrapper.emitted("itemClick")).toHaveLength(2);
     expect(wrapper.emitted("selectItem")).toBeUndefined();
   });
+  test.each([
+    // item fields, readonly, cursor over the item
+    [{}, false, "move"],
+    [{ cursor: "pointer" }, false, "move"],
+    [{ locked: true }, false, "default"],
+    [{ locked: true, cursor: "pointer" }, false, "pointer"],
+    [{ cursor: "pointer" }, true, "pointer"],
+    [{}, true, "default"],
+  ])(
+    "uses the item's cursor when it can't be dragged (%o, readonly: %s)",
+    async (fields, readonly, cursor) => {
+      setup(readonly, {}, fields);
+      await pointer("pointermove", 0, 1, 0);
+      expect(wrapper.find("canvas").element.style.cursor).toBe(cursor);
+    },
+  );
   test("items with deletable: false have no delete controls", async () => {
     setup(false, {}, { deletable: false });
     expect(wrapper.find(".grid-plan-3d-toolbar").exists()).toBe(true);

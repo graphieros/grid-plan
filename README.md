@@ -237,6 +237,43 @@ screen. A click that ends a drag is not an item click.
 <GridPlan :placed-items="placedItems" readonly @item-click="openItem" />
 ```
 
+### Item cursor
+
+To show which items do something when clicked, give them a CSS `cursor`, on the
+item or on its type (every item of the type then uses it):
+
+```js
+const placedItems = [
+  {
+    id: "rack-1",
+    typeId: 1,
+    x: 0,
+    y: 0,
+    w: 2,
+    h: 4,
+    locked: true,
+    cursor: "pointer",
+  },
+  { id: "wall-1", typeId: 2, x: 4, y: 0, w: 1, h: 6, locked: true }, // no cursor
+];
+```
+
+The cursor shows over the item, including over its icon, wherever grid-plan
+doesn't show an editing cursor of its own: the selected item in 2D, and items
+that can be dragged in 3D, keep `move`, and resize handles keep their resize
+cursors. Locked items and items in a read-only plan always show their cursor.
+Without `cursor`, nothing changes.
+
+In 2D, every item rect has the class `grid-plan-item` and a `data-item-id`
+attribute, and the selected one also has `grid-plan-item--selected`, so items
+can be styled with CSS:
+
+```css
+.grid-plan-item[data-item-id="rack-1"] {
+  stroke: #ffbf00;
+}
+```
+
 ## Item and type fields
 
 By default, when an item's `typeId` matches an available type, the type's fields
@@ -924,6 +961,8 @@ To customize the styling of the menu and inventory, target the following css cla
 } /* HTML layer over the 2D grid holding componentIcon and deleteIcon slots */
 .grid-plan-delete-icon {
 } /* Wrapper of the deleteIcon slot content in 2D */
+.grid-plan-item {
+} /* 2D item rect, with data-item-id; the selected one has .grid-plan-item--selected */
 .grid-plan-tooltip {
 } /* Item tooltip; data-position gives its side */
 .grid-plan-tooltip-arrow {

@@ -965,13 +965,15 @@ function onPointerMove(event: PointerEvent) {
     return;
   }
   const hit = hits[0];
+  // Items that can be dragged show "move"; others show their own cursor.
+  const hitItem = hit?.object.userData.w ? hit.object.userData : null;
   canvas.value!.style.cursor = hit?.object.userData.handle
     ? "nwse-resize"
-    : hit?.object.userData.w &&
-        !props.readonly &&
-        !isLocked(hit.object.userData)
+    : hitItem && !props.readonly && !isLocked(hitItem)
       ? "move"
-      : "default";
+      : typeof hitItem?.cursor === "string" && hitItem.cursor
+        ? hitItem.cursor
+        : "default";
   const hovered = hit?.object.userData.w
     ? hit.object.userData
     : hit?.object.userData.item;
