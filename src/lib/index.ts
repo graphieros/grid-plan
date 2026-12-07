@@ -19,6 +19,8 @@ export function treeShake<T extends object>({
   Object.keys(finalConfig).forEach((key) => {
     if (Object.hasOwn(supplied, key)) {
       const currentVal = supplied[key];
+      // null keeps the default (typeof null is "object", not a config).
+      if (currentVal === null) return;
       if (["boolean", "function"].includes(typeof currentVal)) {
         finalConfig[key] = currentVal;
       } else if (["string", "number"].includes(typeof currentVal)) {

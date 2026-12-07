@@ -208,7 +208,7 @@ let gridHelper: LineSegments | null = null;
 let hoverLabel: CSS2DObject | null = null;
 let hoverCell: Group | null = null;
 
-const { gridCoordinates, itemCoordinates } = useGridCoordinates(
+const { gridCoordinates, axisSpans, itemCoordinates } = useGridCoordinates(
   () => props.config,
 );
 
@@ -811,20 +811,29 @@ function showGridHover(cell: GridPlanPoint) {
     plane.position.set(x, elevation, z);
     hoverCell!.add(plane);
   }
-  if (!props.readonly && props.config.showCrosshair !== false) {
+  const column = axisSpans.value.abs.at[cell.x];
+  const row = axisSpans.value.ord.at[cell.y];
+  if (
+    !props.readonly &&
+    props.config.showCrosshair !== false &&
+    column &&
+    row
+  ) {
+    // Bands cover whole label spans, relative to the hovered cell's center.
     addPlane(
       width.value,
-      1,
+      row.size,
       props.config.crosshairBackground,
       0.35,
       width.value / 2 - cell.x - 0.5,
+      row.start + row.size / 2 - cell.y - 0.5,
     );
     addPlane(
-      1,
+      column.size,
       height.value,
       props.config.crosshairBackground,
       0.35,
-      0,
+      column.start + column.size / 2 - cell.x - 0.5,
       height.value / 2 - cell.y - 0.5,
     );
   }

@@ -427,7 +427,9 @@ The `inventory` and `tooltip` slots additionally receive `displayCoordinates`:
 
 For `{ x: 1, y: 2, w: 1, h: 1 }` with the default axes, this is
 `{ x: 'B', y: '3', label: 'B-3' }`. Both axis labels are strings. Larger items keep
-the existing range label, for example `B-3, C-4`. The `before` and `after` slots
+the existing range label, for example `B-3, C-4`. When the first and last cells
+have the same label, which only happens with [custom axis labels](#custom-axis-labels),
+the label has a single part. The `before` and `after` slots
 receive a `displayCoordinates(item)` function returning the same structure.
 Display values react to axis configuration changes without modifying items.
 
@@ -456,6 +458,37 @@ toggling them never moves an item. With the config above, an item at
 The `formatCoordinate` and `parseCoordinate` helpers ignore these options. To
 store a reversed label, convert the position first:
 `formatCoordinate(gridHeight - 1 - item.y, "numeric")`.
+
+### Custom axis labels
+
+`abscissaFormatter` and `ordinatesFormatter` replace the labels built from
+`abscissaType` and `ordinatesType`. Each receives a zero-based unit index, after
+`reverseAbscissa` / `reverseOrdinates` are applied, and returns the label of that
+unit. Use them when a label covers several grid units, for odd groupings, or for
+prefixes such as `U1`.
+
+When neighboring units on an axis share a label, the 2D axes draw that label
+once, centered on the span, and the crosshair (2D and 3D) highlights the whole
+span. For example, with one floor tile covering 2×2 units:
+
+```js
+import { formatCoordinate } from "grid-plan";
+
+const config = {
+  // Units 0-1 are tile A, units 2-3 are tile B...
+  abscissaFormatter: (index) =>
+    formatCoordinate(Math.floor(index / 2), "alphabetic"),
+  ordinatesFormatter: (index) =>
+    formatCoordinate(Math.floor(index / 2), "numeric"),
+};
+```
+
+The axes read `A B C …`, each label two units wide. An item at
+`{ x: 4, y: 2, w: 2, h: 2 }` fills one tile and is labelled `C-2`, and
+`displayCoordinates` is `{ x: 'C', y: '2', label: 'C-2' }`. Item `x`, `y`, `w`
+and `h` are still in units. Formatters only change labels, like the other axis
+options. A formatter runs once per unit whenever the config changes, so keep it
+pure and cheap. `null` (the default) keeps the built-in labels.
 
 For backend formats, use the optional exported conversion helpers explicitly:
 
@@ -494,6 +527,7 @@ All properties are optional. Defaults below use the `dark` theme; `theme: "light
 | theme                        | "dark" OR "light"                | "dark"                | Color theme; explicit configuration overrides its palette                       |
 | abscissaType                 | "alphabetic" OR "numeric"        | "alphabetic"          | Display abscissa coordinates as letters or numbers                              |
 | reverseAbscissa              | boolean                          | false                 | Number columns from the right (labels only)                                     |
+| abscissaFormatter            | (index: number) => string        | null                  | Custom column labels; see [Custom axis labels](#custom-axis-labels)             |
 | coordinatesBackground        | string                           | "#2A2A2A"             | Background color of the coordinates cells                                       |
 | coordinatesColor             | string                           | "#8A8A8A"             | Text color of the coordinates cells                                             |
 | crosshairBackground          | string                           | "#4A4A4A"             | Background color of the crosshair                                               |
@@ -516,6 +550,7 @@ All properties are optional. Defaults below use the `dark` theme; `theme: "light
 | nonSelectedOpacity           | number                           | 0.3                   | The opacity of non selected components when a component is selected             |
 | ordinatesType                | "alphabetic" OR "numeric"        | "numeric"             | Display ordinate coordinates as letters or numbers                              |
 | reverseOrdinates             | boolean                          | false                 | Number rows from the bottom, e.g. rack units (labels only)                      |
+| ordinatesFormatter           | (index: number) => string        | null                  | Custom row labels; see [Custom axis labels](#custom-axis-labels)                |
 | showCrosshair                | boolean                          | true                  | Show crosshair when hovering available cells                                    |
 | showGrid3d                   | boolean                          | false                 | Show the 3d blueprint                                                           |
 | showGrid2d                   | boolean                          | true                  | Show the 2d blueprint                                                           |

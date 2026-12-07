@@ -1,3 +1,5 @@
+import type { GridPlanAxisFormatter } from "grid-plan";
+import { formatCoordinate } from "grid-plan";
 import type { ConfigKey, SettingsGroup, NumericConstraint } from "../types";
 export const groups: SettingsGroup[] = [
   {
@@ -37,8 +39,10 @@ export const groups: SettingsGroup[] = [
     keys: [
       "abscissaType",
       "reverseAbscissa",
+      "abscissaFormatter",
       "ordinatesType",
       "reverseOrdinates",
+      "ordinatesFormatter",
       "fontFamily",
       "itemNameFontSizeRatio",
       "itemCoordinatesFontSizeRatio",
@@ -80,6 +84,21 @@ export const choices: Partial<Record<ConfigKey, readonly string[]>> = {
   abscissaType: ["alphabetic", "numeric"],
   ordinatesType: ["alphabetic", "numeric"],
 };
+// Formatters are functions: offer a few presets instead of a text field.
+const tiles =
+  (type: "alphabetic" | "numeric"): GridPlanAxisFormatter =>
+  (index) =>
+    formatCoordinate(Math.floor(index / 2), type);
+export const formatterPresets: Record<string, GridPlanAxisFormatter | null> = {
+  None: null,
+  "Letters, 2 units each": tiles("alphabetic"),
+  "Numbers, 2 units each": tiles("numeric"),
+  "Prefixed (U1, U2…)": (index) => `U${index + 1}`,
+};
+export const formatterKeys: readonly ConfigKey[] = [
+  "abscissaFormatter",
+  "ordinatesFormatter",
+];
 export const numbers: Partial<Record<ConfigKey, NumericConstraint>> = {
   tooltipOffset: { min: -10, max: 60, step: 1 },
   tooltipBorderRadius: { min: 0, max: 80, step: 1 },

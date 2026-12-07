@@ -5,6 +5,8 @@ export type GridPlanTheme = "dark" | "light";
 
 export type GridPlanCoordinateType = "alphabetic" | "numeric";
 export type GridPlanTooltipPosition = "top" | "bottom" | "left" | "right";
+/** Label for a zero-based unit position on an axis (after reverse* options). */
+export type GridPlanAxisFormatter = (index: number) => string;
 type LengthSetting =
   | "tooltipBorderRadius"
   | "tooltipLineHeight"
@@ -19,13 +21,15 @@ export type GridPlanConfig = {
     ? GridPlanTheme
     : K extends "abscissaType" | "ordinatesType"
       ? GridPlanCoordinateType
-      : K extends "grid3dPosition"
-        ? "top" | "bottom"
-        : K extends "tooltipPosition"
-          ? GridPlanTooltipPosition
-          : K extends LengthSetting
-            ? number | string
-            : (typeof values)[K];
+      : K extends "abscissaFormatter" | "ordinatesFormatter"
+        ? GridPlanAxisFormatter | null
+        : K extends "grid3dPosition"
+          ? "top" | "bottom"
+          : K extends "tooltipPosition"
+            ? GridPlanTooltipPosition
+            : K extends LengthSetting
+              ? number | string
+              : (typeof values)[K];
 };
 export type GridPlanResolvedConfig = Required<GridPlanConfig>;
 export const defaultConfig: GridPlanResolvedConfig = values;

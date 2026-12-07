@@ -3,7 +3,13 @@ import type { GridPlanTheme } from "grid-plan";
 import type { ConfigKey, ConfigValue } from "../types";
 import { computed } from "vue";
 import { defaultConfig, resolveConfig } from "grid-plan";
-import { choices, numbers, label } from "../data/settings";
+import {
+  choices,
+  formatterKeys,
+  formatterPresets,
+  numbers,
+  label,
+} from "../data/settings";
 const props = defineProps<{ name: ConfigKey; theme: GridPlanTheme }>();
 const value = defineModel<ConfigValue>({ required: true });
 const original = computed(() =>
@@ -42,6 +48,19 @@ function updateNumber(event: Event) {
       type="checkbox"
       class="toggle"
     />
+    <select
+      v-else-if="formatterKeys.includes(name)"
+      :id="`setting-${name}`"
+      v-model="value"
+    >
+      <option
+        v-for="(formatter, preset) in formatterPresets"
+        :key="preset"
+        :value="formatter"
+      >
+        {{ preset }}
+      </option>
+    </select>
     <select v-else-if="choices[name]" :id="`setting-${name}`" v-model="value">
       <option v-for="option in choices[name]" :key="option" :value="option">
         {{ option }}

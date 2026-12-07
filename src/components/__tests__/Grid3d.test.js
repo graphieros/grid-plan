@@ -346,6 +346,38 @@ describe("3D editor interactions", () => {
     await pointer("pointerup", -4.5, -0.01, 0.5);
     expect(wrapper.emitted("triggerAction")).toBeUndefined();
   });
+  test("widens the crosshair to label spans from formatters", async () => {
+    setup();
+    await wrapper.setProps({
+      config: {
+        ...config,
+        showBox: false,
+        abscissaFormatter: (i) => "ABCDEFGHIJ"[Math.floor(i / 2)],
+        ordinatesFormatter: (i) => String(Math.floor(i / 2) + 1),
+      },
+    });
+    const scene = renderScene.mock.calls.at(-1)[0];
+    await pointer("pointermove", -5.5, -0.01, 0.5);
+    const cell = scene.children.find(
+      (child) => child.name === "grid-plan-grid-3d-cell-hover",
+    );
+    // Unit (4, 10) is in column span 4-5 ("C") and row span 10-11 ("6").
+    expect(cell.userData.cell).toEqual({ x: 4, y: 10 });
+    expect(
+      cell.children.find((child) => child.isCSS2DObject).element.textContent,
+    ).toBe("C-6");
+    const [row, column, highlight] = cell.children.filter(
+      (child) => child.isMesh,
+    );
+    expect(row.geometry.parameters).toMatchObject({ width: 20, height: 2 });
+    expect(row.position.z).toBe(0.5);
+    expect(column.geometry.parameters).toMatchObject({ width: 2, height: 20 });
+    expect(column.position.x).toBe(0.5);
+    expect(highlight.geometry.parameters).toMatchObject({
+      width: 1,
+      height: 1,
+    });
+  });
   test.each(["i", "span"])(
     "supports a %s icon slot, follows edits, and respects showIcons",
     async (tag) => {

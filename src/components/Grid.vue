@@ -75,47 +75,44 @@ function convertElementsToIndividualWalls(element: GridPlanPlacedItem[]) {
   return walls;
 }
 
-const { gridCoordinates, itemCoordinates } = useGridCoordinates(
+const { gridCoordinates, axisSpans, itemCoordinates } = useGridCoordinates(
   () => props.config,
 );
 
 // Keep all four borders in the same order and use one SVG cell template.
+// Neighboring units that share a label form one cell, labelled once.
 const coordinateCells = computed(() => {
-  const { abs, ord } = gridCoordinates.value;
+  const { abs, ord } = axisSpans.value;
   const { gridWidth, gridHeight } = props.config;
+  const columns = (y: number, textY: number) =>
+    abs.spans.map((span) => ({
+      span,
+      label: span.label,
+      x: span.start,
+      y,
+      width: span.size,
+      height: 1,
+      textX: span.start + span.size / 2,
+      textY,
+      anchor: "middle",
+    }));
+  const rows = (x: number, textX: number, anchor: string) =>
+    ord.spans.map((span) => ({
+      span,
+      label: span.label,
+      x,
+      y: span.start,
+      width: 1,
+      height: span.size,
+      textX,
+      textY: span.start + span.size / 2 + 0.2,
+      anchor,
+    }));
   return [
-    ...abs.map((label, x) => ({
-      label,
-      x,
-      y: -1,
-      textX: x + 0.5,
-      textY: -0.3,
-      anchor: "middle",
-    })),
-    ...abs.map((label, x) => ({
-      label,
-      x,
-      y: gridHeight,
-      textX: x + 0.5,
-      textY: gridHeight + 0.7,
-      anchor: "middle",
-    })),
-    ...ord.map((label, y) => ({
-      label,
-      x: -1,
-      y,
-      textX: -0.1,
-      textY: y + 0.7,
-      anchor: "end",
-    })),
-    ...ord.map((label, y) => ({
-      label,
-      x: gridWidth,
-      y,
-      textX: gridWidth + 0.1,
-      textY: y + 0.7,
-      anchor: "start",
-    })),
+    ...columns(-1, -0.3),
+    ...columns(gridHeight, gridHeight + 0.7),
+    ...rows(-1, -0.1, "end"),
+    ...rows(gridWidth, gridWidth + 0.1, "start"),
   ];
 });
 
@@ -741,6 +738,25 @@ function itemInfoTop(item: GridPlanPlacedItem) {
 
 const hoveredRect = ref<GridPlanPoint | null>(null);
 
+// Spans of the hovered column and row: the crosshair covers whole spans.
+const hoveredSpans = computed(() => {
+  if (props.readonly || isDown.value || !hoveredRect.value) return null;
+  const { abs, ord } = axisSpans.value;
+  const column = abs.at[hoveredRect.value.x];
+  const row = ord.at[hoveredRect.value.y];
+  return column && row ? { column, row } : null;
+});
+
+function inCrosshair(cell: GridPlanPoint) {
+  const spans = hoveredSpans.value;
+  if (!spans) return false;
+  const { column, row } = spans;
+  return (
+    (cell.x >= column.start && cell.x < column.start + column.size) ||
+    (cell.y >= row.start && cell.y < row.start + row.size)
+  );
+}
+
 const highlightedCoordinates = computed(() => {
   if (!hoveredRect.value) return "";
   return `${gridCoordinates.value.abs[hoveredRect.value.x]}-${gridCoordinates.value.ord[hoveredRect.value.y]}`;
@@ -827,14 +843,12 @@ function getItemFill(item: GridPlanPlacedItem) {
         <rect
           :x="cell.x"
           :y="cell.y"
-          :height="1"
-          :width="1"
+          :height="cell.height"
+          :width="cell.width"
           :fill="
-            !readonly &&
             config.showCrosshair !== false &&
-            !isDown &&
-            hoveredRect &&
-            (cell.x === hoveredRect.x || cell.y === hoveredRect.y)
+            (hoveredSpans?.column === cell.span ||
+              hoveredSpans?.row === cell.span)
               ? config.crosshairBackground
               : config.coordinatesBackground
           "
@@ -846,10 +860,8 @@ function getItemFill(item: GridPlanPlacedItem) {
           :y="cell.textY"
           :text-anchor="cell.anchor"
           :fill="
-            !readonly &&
-            !isDown &&
-            hoveredRect &&
-            (cell.x === hoveredRect.x || cell.y === hoveredRect.y)
+            hoveredSpans?.column === cell.span ||
+            hoveredSpans?.row === cell.span
               ? config.gridHighlightColor
               : config.coordinatesColor
           "
@@ -870,11 +882,7 @@ function getItemFill(item: GridPlanPlacedItem) {
         :stroke="config.gridStroke"
         :stroke-width="config.gridStrokeWidth"
         :fill="
-          !readonly &&
-          config.showCrosshair !== false &&
-          hoveredRect &&
-          !isDown &&
-          (hoveredRect.x === rect.x || hoveredRect.y === rect.y)
+          config.showCrosshair !== false && inCrosshair(rect)
             ? config.crosshairBackground
             : config.gridFill
         "

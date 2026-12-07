@@ -11,6 +11,7 @@ import {
 import { Grid3d } from "grid-plan/3d";
 import type { GridPlanProps, GridPlanRenderer3d } from "grid-plan";
 import type {
+  GridPlanAxisFormatter,
   GridPlanConfig,
   GridPlanTheme,
   GridPlanItem,
@@ -96,6 +97,19 @@ const themedConfig: GridPlanConfig = resolveConfig({
 // @ts-expect-error unsupported themes are rejected
 const badTheme: GridPlanConfig = { theme: "sepia" };
 
+const tiles: GridPlanAxisFormatter = (index) =>
+  formatCoordinate(Math.floor(index / 2), "alphabetic");
+const formatterConfig: GridPlanConfig = {
+  abscissaFormatter: tiles,
+  ordinatesFormatter: (index: number) => `U${index + 1}`,
+};
+const unsetFormatter: GridPlanConfig = { abscissaFormatter: null };
+const resolvedFormatter: GridPlanAxisFormatter | null =
+  resolveConfig(formatterConfig).abscissaFormatter;
+// @ts-expect-error formatters return strings
+const badFormatter: GridPlanConfig = { ordinatesFormatter: () => 1 };
+// @ts-expect-error formatters are functions
+const badFormatterType: GridPlanConfig = { abscissaFormatter: "pairs" };
 const formattedCoordinate: string = formatCoordinate(26, "alphabetic");
 const parsedCoordinate: number = parseCoordinate("AA", "alphabetic");
 // @ts-expect-error unknown coordinate formats are rejected

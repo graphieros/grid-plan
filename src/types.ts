@@ -4,6 +4,7 @@ export type {
   GridPlanConfig,
   GridPlanResolvedConfig,
   GridPlanCoordinateType,
+  GridPlanAxisFormatter,
   GridPlanTooltipPosition,
   GridPlanTheme,
 } from "./config";

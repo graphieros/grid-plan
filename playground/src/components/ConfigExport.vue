@@ -2,7 +2,14 @@
 import { computed, ref, watch } from "vue";
 import type { GridPlanResolvedConfig } from "grid-plan";
 const props = defineProps<{ config: GridPlanResolvedConfig }>();
-const json = computed(() => JSON.stringify(props.config, null, 2));
+// JSON has no functions: show a formatter's source so it is not dropped.
+const json = computed(() =>
+  JSON.stringify(
+    props.config,
+    (_, value) => (typeof value === "function" ? String(value) : value),
+    2,
+  ),
+);
 const status = ref("");
 watch(json, () => {
   status.value = "";
